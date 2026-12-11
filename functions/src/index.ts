@@ -40,10 +40,10 @@ async function fetchText(url: string): Promise<string> {
 function decodeHtml(value: string): string {
   return value
     .replace(/<[^>]+>/g, " ")
-    .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -88,7 +88,6 @@ async function publishIfNew(item: UpdateItem, topic: string): Promise<boolean> {
   const ref = db.collection("fim_daily_updates").doc(id);
   const existing = await ref.get();
   if (existing.exists) return false;
-  await ref.set({ ...item, id, createdAt: FieldValue.serverTimestamp() });
   await getMessaging().send({
     topic,
     notification: { title: item.title, body: item.body },
@@ -99,6 +98,7 @@ async function publishIfNew(item: UpdateItem, topic: string): Promise<boolean> {
     },
     android: { priority: "high", notification: { channelId: "fim_daily_updates" } },
   });
+  await ref.set({ ...item, id, createdAt: FieldValue.serverTimestamp() });
   return true;
 }
 
