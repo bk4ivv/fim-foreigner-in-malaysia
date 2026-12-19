@@ -69,7 +69,7 @@ jobs:
           rm -f android/key.properties android/fim-upload-keystore.jks
 
       - name: Upload signed release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: FIM-Play-release-v${{ steps.app_version.outputs.version_name }}-build${{ steps.app_version.outputs.build_number }}
           path: release-artifacts/
