@@ -6,11 +6,9 @@ class UserManualPage extends StatelessWidget {
 
   final bool isBangla;
 
-  Future<void> _openVideoSearch(BuildContext context) async {
+  Future<void> _openYouTube(BuildContext context) async {
     final opened = await launchUrl(
-      Uri.parse(
-        'https://www.youtube.com/results?search_query=FIM+Foreigner+in+Malaysia+user+manual',
-      ),
+      Uri.parse('https://youtube.com/@fim4u_my'),
       mode: LaunchMode.externalApplication,
     );
     if (!opened && context.mounted) {
@@ -18,8 +16,31 @@ class UserManualPage extends StatelessWidget {
         SnackBar(
           content: Text(
             isBangla
-                ? 'ভিডিও সাইট খোলা যায়নি।'
-                : 'The video site could not be opened.',
+                ? 'FIM YouTube channel খোলা যায়নি।'
+                : 'The FIM YouTube channel could not be opened.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _openEmail(BuildContext context) async {
+    final opened = await launchUrl(
+      Uri(
+        scheme: 'mailto',
+        path: 'hire.borhankabir@hotmail.com',
+        queryParameters: {
+          'subject': 'FIM user manual help',
+        },
+      ),
+    );
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isBangla
+                ? 'Email app খোলা যায়নি।'
+                : 'The email app could not be opened.',
           ),
         ),
       );
@@ -49,7 +70,7 @@ class UserManualPage extends StatelessWidget {
             (
               '৪',
               'সহায়তা নিন',
-              'Help & info এবং Community থেকে সহায়তা, রিপোর্ট বা পোস্ট পাঠান।',
+              'Help & info থেকে সহায়তা, অফিসিয়াল লিংক ও জরুরি তথ্য দেখুন।',
             ),
           ]
         : const [
@@ -71,7 +92,7 @@ class UserManualPage extends StatelessWidget {
             (
               '4',
               'Get help',
-              'Use Help & info and Community for guidance, reports, and community posts.',
+              'Use Help & info for guidance, official links, and emergency information.',
             ),
           ];
     return Scaffold(
@@ -174,16 +195,30 @@ class UserManualPage extends StatelessWidget {
           ],
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: () => _openVideoSearch(context),
-            icon: const Icon(Icons.play_circle_outline_rounded),
+            onPressed: () => _openYouTube(context),
+            icon: const Icon(Icons.play_circle_fill_rounded),
             label: Text(
               isBangla
-                  ? 'ব্যবহার নির্দেশিকা ভিডিও দেখুন'
-                  : 'Watch the user manual video',
+                  ? 'FIM-এর official YouTube channel দেখুন'
+                  : 'Watch the official FIM YouTube channel',
             ),
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 15),
             ),
+          ),
+          const SizedBox(height: 10),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const CircleAvatar(
+              child: Icon(Icons.email_outlined),
+            ),
+            title: Text(
+              isBangla ? 'সরাসরি email করুন' : 'Contact me directly by email',
+              style: const TextStyle(fontWeight: FontWeight.w900),
+            ),
+            subtitle: const Text('hire.borhankabir@hotmail.com'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => _openEmail(context),
           ),
         ],
       ),

@@ -5,6 +5,8 @@ import 'dart:io';
 
 import 'package:expat_status_checker/main.dart';
 import 'package:expat_status_checker/community_email_page.dart';
+import 'package:expat_status_checker/expat_experience_map.dart';
+import 'package:expat_status_checker/fim_jobs_groups_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -65,14 +67,23 @@ void main() {
 
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
     expect(find.text('OFFICIAL WORKER UTILITY · MALAYSIA'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 900));
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 850));
     await tester.pump();
-    expect(find.byType(WorkerLaunchPage), findsNothing);
-    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.byType(WorkerLaunchPage), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
   });
 
-  testWidgets('provides Home, Learn, Help, and Community destinations', (
+  testWidgets(
+    'first interface includes the visible multilingual motion layer',
+    (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: CountrySelectionPage()));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('আপনার দেশ নির্বাচন করুন'), findsNWidgets(4));
+      expect(find.text('اختر بلدك'), findsNWidgets(4));
+    },
+  );
+
+  testWidgets('provides Home, Learn, and Help destinations without Community', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -81,14 +92,69 @@ void main() {
       ),
     );
 
-    expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Learn'), findsOneWidget);
-    expect(find.text('Info'), findsNothing);
-    expect(find.text('Credit'), findsNothing);
+    expect(find.text('FIM - Foreigner in Malaysia'), findsOneWidget);
+    expect(find.text('Official Malaysian services'), findsOneWidget);
+    expect(find.text('Visa status'), findsOneWidget);
+    expect(find.text('Cinema tickets'), findsOneWidget);
+    expect(find.text('Money manager'), findsOneWidget);
     expect(find.text('Help & info'), findsOneWidget);
-    expect(find.text('Community'), findsOneWidget);
-    expect(find.text('Account'), findsNothing);
-    expect(find.text('Visa Status'), findsOneWidget);
+    expect(find.text('Community'), findsNothing);
+  });
+  testWidgets('opens the FIM menu with the Experience Map shortcut', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: WorkerUtilityShellPage(language: AppLanguage.english),
+      ),
+    );
+    await tester.tap(find.byTooltip('Open FIM menu'));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('FIM menu'), findsOneWidget);
+    expect(find.text('Experience map'), findsWidgets);
+    expect(find.text('Tickets & events'), findsWidgets);
+    expect(find.text('Daily tools'), findsWidgets);
+    expect(find.text('Games'), findsWidgets);
+    expect(find.text('FIM Jobs & Groups'), findsWidgets);
+  });
+
+  testWidgets('renders FIM Jobs groups, official links and safety reminder', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: FimJobsGroupsPage(isBangla: false)),
+    );
+
+    expect(find.text('FIM Jobs & Groups'), findsOneWidget);
+    expect(find.text('FIM-JOBS🇲🇾'), findsOneWidget);
+    expect(find.text('FIM-USERS♾️'), findsOneWidget);
+    expect(find.text('Part Time Jobs Malaysia'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('MYFutureJobs'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('MYFutureJobs'), findsOneWidget);
+    expect(find.text('Job safety reminder'), findsOneWidget);
+  });
+  testWidgets('renders the Experience Map safety and sharing controls', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: ExpatExperienceMapPage()));
+    expect(
+      find.text(
+        'Real Malaysia map from OpenStreetMap · zoom and pan enabled',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Community experiences'), findsOneWidget);
+    expect(find.text('Share experience'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Safety and moderation'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Safety and moderation'), findsOneWidget);
   });
 
   testWidgets('renders the email-based Community post and report choices', (
@@ -207,6 +273,32 @@ void main() {
       expect(words.map((item) => item['malay']).toSet().length, words.length);
     },
   );
+
+  testWidgets('non-Bangla learning portals do not leak Bangla text', (
+    tester,
+  ) async {
+    bool hasBanglaScript(String value) =>
+        RegExp(r'[\u0980-\u09FF]').hasMatch(value);
+
+    for (final language in AppLanguage.values.where(
+      (language) => language != AppLanguage.bangla,
+    )) {
+      await tester.pumpWidget(
+        MaterialApp(home: CountryPhrasebookPage(language: language)),
+      );
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pump();
+      final visibleText = tester
+          .widgetList<Text>(find.byType(Text))
+          .map((text) => text.data ?? text.textSpan?.toPlainText() ?? '')
+          .join(' ');
+      expect(
+        hasBanglaScript(visibleText),
+        isFalse,
+        reason: '$language leaked Bangla text',
+      );
+    }
+  });
 
   testWidgets('Trips starts with bus, plane, ferry, and train choices', (
     tester,

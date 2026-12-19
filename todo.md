@@ -417,3 +417,59 @@ This request supersedes the approved Community tab as the primary fifth navigati
 - [ ] Configure the release build for the new upload key without committing secrets or keystore material to GitHub.
 - [ ] Build and verify a signed FIM Android App Bundle (`.aab`) for Google Play Console.
 - [ ] Package the AAB, keystore backup, checksums, and Play upload instructions.
+
+## v2.19 Information Architecture, Saved Preferences, and Games
+
+- [x] Remove the bottom navigation bar from the worker utility shell.
+- [x] Reorganize the home screen into category-level cards instead of individual tool tiles.
+- [x] Keep tickets together in a unified ticket hub, including movie/events and bus/plane/ferry/train travel paths.
+- [x] Add a Settings & privacy screen as the only in-app route for changing country and language after onboarding.
+- [x] Persist the selected country and language so the app reuses them until the user changes them.
+- [x] Add offline instant-play Quick Tap and Memory Match games.
+- [x] Document the compliant AdMob/consent/frequency-cap setup; production ad IDs are intentionally not guessed or committed.
+- [ ] Run Flutter pub get, analyzer, tests, and signed release build in an environment with Flutter SDK installed.
+
+## User Manual Contact Update
+
+- [x] Replace the manual video-search link with the creator's Facebook profile: https://www.facebook.com/bk4ivv.
+- [x] Add direct email support: hire.borhankabir@hotmail.com.
+
+## Localized Offline Money Manager
+
+- [x] Add Money Manager to the home category grid and FIM menu.
+- [x] Add device-local income and expense storage using SharedPreferences.
+- [x] Add selected-country currency display, monthly navigation, balance, income/expense summary, categories, notes, date selection, delete confirmation, and empty state.
+- [x] Add Bangla, Malay, Hindi, Urdu, and English core Money Manager labels.
+- [x] Keep personal finance data off the server by default.
+
+## IBEDGE Credit and Business Links
+
+- [x] Highlight IBEDGE as the official FIM brand in the Creator Profile credit section.
+- [x] Add IBEDGE Facebook, Instagram, GitHub, TikTok, LinkedIn, website, business email, and WhatsApp links.
+- [x] Keep the WhatsApp number limited to the IBEDGE business contact section rather than showing it as a general app contact.
+
+## FIM-T Transparent Logo Asset
+
+- [x] Add the supplied transparent white FIM-T logo as `assets/images/FIM-T.png`.
+- [x] Preserve the existing Play Store/app identity; the new logo is added as an available asset and is not yet used as the primary app icon.
+
+- [x] Add the supplied cyan-background FIM-TM logo as `assets/images/FIM-TM.png`.
+
+## IBEDGE / Creator Credit Split
+
+- [x] Set Community post/report email recipient to `support.ibedge@gmail.com`.
+- [x] Keep `hire.borhankabir@hotmail.com` for direct creator/hiring contact in Credit and User Manual.
+- [x] Present Credit as two layers: FIM made by IBEDGE; IBEDGE creator Khandaker Md Borhan Kabir (`@bk4ivv`).
+- [x] Use only public, verifiable identity details and links; do not add private or unverified personal data.
+- Public reference links reviewed: https://www.facebook.com/bk4ivv, https://github.com/IBEDGE, https://my.linkedin.com/in/bk4ivv
+
+## v2.20.4 Utility and Visual Polish
+
+- [x] Use transparent `FIM-T.png` for in-app branding.
+- [x] Use the supplied `FIM-TM.png` artwork for Android launcher density icons.
+- [x] Replace the home AppBar menu button with a weather refresh action.
+- [x] Route Prayer times to the official `https://www.e-solat.gov.my/` WebView.
+- [x] Make official-service shortcut logos larger and more visible.
+- [x] Add an amount calculator expression helper to Money Manager transactions.
+- [x] Wrap the Community email form in a Material Scaffold to prevent the `No Material widget found` crash.
+- [ ] Add real Android home-screen widgets for weather, Money Manager, QR scanner and prayer times; this requires a native Android AppWidget layer and must be tested separately from in-app shortcut cards.

@@ -2,20 +2,138 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-import 'community_email_page.dart';
+import 'expat_experience_map.dart';
+import 'fim_jobs_groups_page.dart';
 import 'fim_help_assistant.dart';
 import 'malaysia_ticket_portal.dart';
+import 'money_manager_page.dart';
+import 'prayer_alarm_service.dart';
 import 'user_manual_page.dart';
+import 'firebase_notification_service.dart';
+
+enum CivicWeather { clear, hot, rain, storm }
+
+class CivicWeatherReport {
+  const CivicWeatherReport({
+    required this.temperatureC,
+    required this.weatherCode,
+    required this.updatedAt,
+  });
+
+  final double temperatureC;
+  final int weatherCode;
+  final DateTime updatedAt;
+}
+
+enum UserReligion { notSet, islam, christianity, hinduism, buddhism, other }
+
+final ValueNotifier<CivicWeather> appWeather = ValueNotifier<CivicWeather>(
+  CivicWeather.clear,
+);
+final ValueNotifier<CivicWeatherReport?> appWeatherReport =
+    ValueNotifier<CivicWeatherReport?>(null);
+
+Future<void> _refreshCivicWeather() async {
+  try {
+    if (!await Geolocator.isLocationServiceEnabled()) return;
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      return;
+    }
+    final position = await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.low,
+        timeLimit: Duration(seconds: 8),
+      ),
+    );
+    final uri = Uri.parse(
+      'https://api.open-meteo.com/v1/forecast?latitude=${position.latitude}&longitude=${position.longitude}&current=temperature_2m,weather_code&temperature_unit=celsius',
+    );
+    final client = HttpClient();
+    final request = await client.getUrl(uri);
+    final response = await request.close();
+    if (response.statusCode != HttpStatus.ok) {
+      client.close(force: true);
+      return;
+    }
+    final data = jsonDecode(
+      await response.transform(utf8.decoder).join(),
+    ) as Map<String, dynamic>;
+    client.close(force: true);
+    final current = data['current'] as Map<String, dynamic>?;
+    final code = (current?['weather_code'] as num?)?.toInt() ?? 0;
+    final temperature = (current?['temperature_2m'] as num?)?.toDouble() ?? 0;
+    final weather = code >= 95
+        ? CivicWeather.storm
+        : code >= 51 && code <= 82
+        ? CivicWeather.rain
+        : temperature >= 33
+        ? CivicWeather.hot
+        : CivicWeather.clear;
+    appWeather.value = weather;
+    appWeatherReport.value = CivicWeatherReport(
+      temperatureC: temperature,
+      weatherCode: code,
+      updatedAt: DateTime.now(),
+    );
+  } catch (_) {
+    // Weather is decorative; the app remains usable without location/network.
+  }
+}
+
+String _weatherConditionLabel(int code, bool bangla) => code >= 95
+    ? (bangla ? 'ঝড়' : 'Storm')
+    : code >= 51 && code <= 82
+    ? (bangla ? 'বৃষ্টি' : 'Rain')
+    : code >= 1 && code <= 3
+    ? (bangla ? 'আংশিক মেঘলা' : 'Partly cloudy')
+    : (bangla ? 'পরিষ্কার' : 'Clear');
+
+String _formatWeatherTime(DateTime value) =>
+    '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+
+String _formatClock(DateTime value) =>
+    '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+
+Duration _countryUtcOffset(String code) => switch (code.toUpperCase()) {
+  'BD' => const Duration(hours: 6),
+  'IN' => const Duration(hours: 5, minutes: 30),
+  'NP' => const Duration(hours: 5, minutes: 45),
+  'LK' => const Duration(hours: 5, minutes: 30),
+  'MM' => const Duration(hours: 6, minutes: 30),
+  'TH' || 'VN' || 'KH' || 'ID' => const Duration(hours: 7),
+  'MY' || 'SG' || 'PH' || 'CN' || 'HK' || 'TW' => const Duration(hours: 8),
+  'JP' || 'KR' => const Duration(hours: 9),
+  'PK' => const Duration(hours: 5),
+  'AE' || 'OM' => const Duration(hours: 4),
+  'GB' => Duration.zero,
+  'DE' || 'FR' || 'ES' || 'IT' => const Duration(hours: 1),
+  _ => const Duration(hours: 8),
+};
+
+DateTime _selectedCountryTime(CountryOption? country) {
+  final offset = _countryUtcOffset(country?.code ?? 'MY');
+  return DateTime.now().toUtc().add(offset);
+}
 
 const _appTitle = 'FIM - Foreigner in Malaysia';
-const _workerLogoAsset = 'assets/images/foreigner_in_malaysia_logo.png';
+// FIM-TM is reserved for the Android launcher identity. Inside the app,
+// use the transparent FIM-T mark on light and dark surfaces.
+const _workerLogoAsset = 'assets/images/FIM-T.png';
 const _creatorAvatarAsset =
     'assets/images/khandaker-md-borhan-kabir-profile.jpg';
 
@@ -46,8 +164,8 @@ abstract final class AppPalette {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // The core app is intentionally offline-first. Optional community/backend
-  // code is not part of the active navigation, so never block the utility UI
+  await FirebaseNotificationService.initialize();
+  // The core app is intentionally offline-first, so never block the utility UI
   // on a network session during startup.
   runApp(const ForeignWorkerMalaysiaApp());
 }
@@ -1051,33 +1169,88 @@ const languageVisuals = <AppLanguage, LanguageVisual>{
 };
 
 final ValueNotifier<ThemeMode> appThemeMode = ValueNotifier<ThemeMode>(
-  ThemeMode.system,
+  ThemeMode.light,
 );
 final ValueNotifier<AppLanguage?> activeWorkerLanguage =
     ValueNotifier<AppLanguage?>(null);
 final ValueNotifier<CountryOption?> activeWorkerCountry =
     ValueNotifier<CountryOption?>(null);
+final ValueNotifier<UserReligion> activeWorkerReligion =
+    ValueNotifier<UserReligion>(UserReligion.notSet);
+
+const _savedCountryKey = 'fim.selected_country_code';
+const _savedLanguageKey = 'fim.selected_language_index';
+const _savedReligionKey = 'fim.selected_religion';
+const _savedPrayerAlarmsKey = 'fim.prayer_alarms_enabled';
+const _savedPrayerTimePrefix = 'fim.prayer_time.';
+const _savedDailyUpdatesKey = 'fim.daily_updates_enabled';
+
+Future<void> _saveWorkerSelection(
+  CountryOption country,
+  AppLanguage language,
+  {UserReligion religion = UserReligion.notSet}
+) async {
+  final preferences = await SharedPreferences.getInstance();
+  await preferences.setString(_savedCountryKey, country.code.toUpperCase());
+  await preferences.setInt(_savedLanguageKey, language.index);
+  await preferences.setString(_savedReligionKey, religion.name);
+}
+
+Future<({CountryOption country, AppLanguage language, UserReligion religion})?>
+_loadWorkerSelection() async {
+  final preferences = await SharedPreferences.getInstance();
+  final countryCode = preferences.getString(_savedCountryKey);
+  final languageIndex = preferences.getInt(_savedLanguageKey);
+  if (countryCode == null ||
+      languageIndex == null ||
+      languageIndex < 0 ||
+      languageIndex >= AppLanguage.values.length) {
+    return null;
+  }
+  final countries = await _loadCountryOptions();
+  CountryOption? country;
+  for (final option in countries) {
+    if (option.code.toUpperCase() == countryCode.toUpperCase()) {
+      country = option;
+      break;
+    }
+  }
+  if (country == null) return null;
+  final religionName = preferences.getString(_savedReligionKey);
+  final religion = UserReligion.values.firstWhere(
+    (item) => item.name == religionName,
+    orElse: () => UserReligion.notSet,
+  );
+  return (
+    country: country,
+    language: AppLanguage.values[languageIndex],
+    religion: religion,
+  );
+}
 
 class ForeignWorkerMalaysiaApp extends StatelessWidget {
   const ForeignWorkerMalaysiaApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<ThemeMode>(
-      valueListenable: appThemeMode,
-      builder: (context, mode, _) => MaterialApp(
-        title: _appTitle,
-        debugShowCheckedModeBanner: false,
-        themeMode: mode,
-        theme: _buildAppTheme(Brightness.light),
-        darkTheme: _buildAppTheme(Brightness.dark),
-        builder: (context, child) => CivicAppBackdrop(
-          child: DefaultTextStyle.merge(
-            style: const TextStyle(fontFamilyFallback: ['NotoSansBengali']),
-            child: child ?? const SizedBox.shrink(),
+    return ValueListenableBuilder<CountryOption?>(
+      valueListenable: activeWorkerCountry,
+      builder: (context, country, _) => ValueListenableBuilder<ThemeMode>(
+        valueListenable: appThemeMode,
+        builder: (context, mode, _) => MaterialApp(
+          title: _appTitle,
+          debugShowCheckedModeBanner: false,
+          themeMode: mode,
+          theme: _buildAppTheme(Brightness.light, country: country),
+          darkTheme: _buildAppTheme(Brightness.dark, country: country),
+          builder: (context, child) => CivicAppBackdrop(
+            child: DefaultTextStyle.merge(
+              style: const TextStyle(fontFamilyFallback: ['NotoSansBengali']),
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
+          home: const _ExitConfirmationRoot(child: WorkerLaunchPage()),
         ),
-        home: const _ExitConfirmationRoot(child: WorkerLaunchPage()),
       ),
     );
   }
@@ -1355,13 +1528,67 @@ _ExitCopy _exitCopyFor(AppLanguage? language) {
   }
 }
 
-ThemeData _buildAppTheme(Brightness brightness) {
+String _inviteLabelFor(AppLanguage? language) {
+  if (language == AppLanguage.bangla) return 'বন্ধুকে FIM শেয়ার করুন';
+  if (language == AppLanguage.malay) return 'Kongsi FIM dengan rakan';
+  if (language == AppLanguage.hindi) return 'दोस्त के साथ FIM साझा करें';
+  if (language == AppLanguage.urdu) return 'دوست کے ساتھ FIM شیئر کریں';
+  if (language == AppLanguage.english || language == null) {
+    return 'Invite a friend to use FIM';
+  }
+  return 'Share FIM with a friend';
+}
+
+String _inviteMessageFor(AppLanguage? language) {
+  if (language == AppLanguage.bangla) {
+    return 'FIM - Foreigner in Malaysia অ্যাপটি ব্যবহার করে দেখুন। মালয়েশিয়ায় বিদেশিদের জন্য সরকারি সেবা, শেখা, tools ও সহায়তা এক জায়গায়.\n\nডাউনলোড করুন: https://play.google.com/store/apps/details?id=com.expatstatuschecker.expat_status_checker';
+  }
+  if (language == AppLanguage.malay) {
+    return 'Cuba FIM - Foreigner in Malaysia. Akses perkhidmatan rasmi, pembelajaran, alat dan bantuan untuk warga asing di Malaysia.\n\nMuat turun: https://play.google.com/store/apps/details?id=com.expatstatuschecker.expat_status_checker';
+  }
+  if (language == AppLanguage.hindi) {
+    return 'FIM - Foreigner in Malaysia आज़माएं। मलेशिया में विदेशियों के लिए सरकारी सेवाएं, सीखने के संसाधन और सहायता एक ही जगह।\n\nडाउनलोड करें: https://play.google.com/store/apps/details?id=com.expatstatuschecker.expat_status_checker';
+  }
+  if (language == AppLanguage.urdu) {
+    return 'FIM - Foreigner in Malaysia استعمال کریں۔ ملائیشیا میں غیر ملکیوں کے لیے سرکاری خدمات، سیکھنے کے وسائل اور مدد ایک جگہ۔\n\nڈاؤن لوڈ کریں: https://play.google.com/store/apps/details?id=com.expatstatuschecker.expat_status_checker';
+  }
+  return 'Try FIM - Foreigner in Malaysia. Official services, learning, useful tools and help for foreigners in Malaysia in one app.\n\nDownload: https://play.google.com/store/apps/details?id=com.expatstatuschecker.expat_status_checker';
+}
+
+Color _countryAccent(CountryOption? country) => switch (
+  country?.code.toUpperCase()
+) {
+  'BD' => const Color(0xFF167A4A),
+  'IN' => const Color(0xFFB65D18),
+  'ID' => const Color(0xFFB52A31),
+  'NP' => const Color(0xFF8D2435),
+  'PK' => const Color(0xFF176B4D),
+  'CN' => const Color(0xFFB3262D),
+  'JP' => const Color(0xFFB2263A),
+  'KR' => const Color(0xFF315A9A),
+  'TH' => const Color(0xFF31558D),
+  'PH' => const Color(0xFF1E5D9B),
+  'MY' || null => AppPalette.flagNavy,
+  _ => const Color(0xFF405A80),
+};
+
+Color _countrySecondary(CountryOption? country) => switch (
+  country?.code.toUpperCase()
+) {
+  'BD' => AppPalette.flagRed,
+  'IN' => const Color(0xFF2E7D52),
+  'MY' || null => AppPalette.flagRed,
+  _ => const Color(0xFFD28B2D),
+};
+
+ThemeData _buildAppTheme(Brightness brightness, {CountryOption? country}) {
   final isDark = brightness == Brightness.dark;
+  final accent = _countryAccent(country);
   final scheme = ColorScheme(
     brightness: brightness,
-    primary: isDark ? AppPalette.flagYellow : AppPalette.flagNavy,
-    onPrimary: isDark ? AppPalette.flagNavy : AppPalette.flagWhite,
-    secondary: AppPalette.flagRed,
+    primary: accent,
+    onPrimary: AppPalette.flagWhite,
+    secondary: _countrySecondary(country),
     onSecondary: AppPalette.flagWhite,
     error: AppPalette.flagRed,
     onError: AppPalette.flagWhite,
@@ -1371,6 +1598,7 @@ ThemeData _buildAppTheme(Brightness brightness) {
   return ThemeData(
     useMaterial3: true,
     fontFamily: 'Roboto',
+    fontFamilyFallback: const ['NotoSansBengali'],
     colorScheme: scheme,
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: <TargetPlatform, PageTransitionsBuilder>{
@@ -1471,9 +1699,26 @@ class _CivicAppBackdropState extends State<CivicAppBackdrop>
     vsync: this,
     duration: const Duration(seconds: 18),
   )..repeat(reverse: true);
+  Timer? _initialWeatherTimer;
+  Timer? _weatherTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialWeatherTimer = Timer(
+      const Duration(milliseconds: 900),
+      _refreshCivicWeather,
+    );
+    _weatherTimer = Timer.periodic(
+      const Duration(minutes: 15),
+      (_) => _refreshCivicWeather(),
+    );
+  }
 
   @override
   void dispose() {
+    _initialWeatherTimer?.cancel();
+    _weatherTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -1486,9 +1731,7 @@ class _CivicAppBackdropState extends State<CivicAppBackdrop>
     return Stack(
       children: [
         Positioned.fill(
-          child: ColoredBox(
-            color: isDark ? AppPalette.midnight : AppPalette.paper,
-          ),
+          child: ColoredBox(color: isDark ? AppPalette.midnight : Colors.white),
         ),
         Positioned.fill(
           child: IgnorePointer(
@@ -1498,7 +1741,7 @@ class _CivicAppBackdropState extends State<CivicAppBackdrop>
         Positioned.fill(
           child: IgnorePointer(
             child: Opacity(
-              opacity: isDark ? 0.045 : 0.075,
+              opacity: isDark ? 0.045 : 0.045,
               child: Image.asset(
                 'assets/images/culture_batik_texture.jpg',
                 fit: BoxFit.cover,
@@ -1519,7 +1762,7 @@ class _CivicAppBackdropState extends State<CivicAppBackdrop>
                   child: _CulturalOrb(
                     asset: 'assets/images/culture_rainforest_durian.jpg',
                     size: 190,
-                    opacity: isDark ? 0.08 : 0.11,
+                    opacity: isDark ? 0.08 : 0.035,
                   ),
                 ),
                 Positioned(
@@ -1528,7 +1771,7 @@ class _CivicAppBackdropState extends State<CivicAppBackdrop>
                   child: _CulturalOrb(
                     asset: 'assets/images/culture_lrt_heritage.jpg',
                     size: 220,
-                    opacity: isDark ? 0.06 : 0.085,
+                    opacity: isDark ? 0.06 : 0.03,
                   ),
                 ),
               ],
@@ -1536,9 +1779,102 @@ class _CivicAppBackdropState extends State<CivicAppBackdrop>
           },
         ),
         widget.child,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ValueListenableBuilder<CivicWeather>(
+              valueListenable: appWeather,
+              builder: (context, weather, _) => AnimatedBuilder(
+                animation: _controller,
+                builder: (context, _) => CustomPaint(
+                  painter: _WeatherBackdropPainter(
+                    progress: reduceMotion ? 0.5 : _controller.value,
+                    isDark: isDark,
+                    weather: weather,
+                    foreground: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
+}
+
+class _WeatherBackdropPainter extends CustomPainter {
+  const _WeatherBackdropPainter({
+    required this.progress,
+    required this.isDark,
+    required this.weather,
+    this.foreground = false,
+  });
+
+  final double progress;
+  final bool isDark;
+  final CivicWeather weather;
+  final bool foreground;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final tint = isDark ? Colors.white : const Color(0xFF126A86);
+    final opacity = foreground
+        ? (isDark ? 0.12 : 0.085)
+        : (isDark ? 0.045 : 0.035);
+    final paint = Paint()
+      ..color = tint.withValues(alpha: opacity)
+      ..strokeWidth = 1.4
+      ..style = PaintingStyle.stroke;
+
+    if (weather == CivicWeather.clear) return;
+
+    if (weather == CivicWeather.hot) {
+      for (var i = 0; i < 7; i++) {
+        final x = size.width * (0.08 + i * 0.15);
+        final wave = (progress * 2 * math.pi) + i * 0.7;
+        final path = Path()..moveTo(x, size.height * 0.14);
+        for (var step = 0; step < 5; step++) {
+          final y = size.height * (0.14 + step * 0.16);
+          path.quadraticBezierTo(
+            x + math.sin(wave + step) * 13,
+            y + size.height * 0.08,
+            x,
+            y + size.height * 0.16,
+          );
+        }
+        canvas.drawPath(path, paint);
+      }
+      return;
+    }
+
+    final count = weather == CivicWeather.storm ? 34 : 24;
+    for (var i = 0; i < count; i++) {
+      final x = (i * 83.0) % size.width;
+      final y = ((i * 47.0) + progress * size.height * 1.35) % size.height;
+      canvas.drawLine(Offset(x, y), Offset(x - 9, y + 22), paint);
+    }
+    if (weather == CivicWeather.storm && progress > 0.82) {
+      final lightning = Paint()
+        ..color = Colors.amber.withValues(alpha: isDark ? 0.10 : 0.06)
+        ..style = PaintingStyle.fill;
+      final path = Path()
+        ..moveTo(size.width * 0.78, size.height * 0.08)
+        ..lineTo(size.width * 0.70, size.height * 0.42)
+        ..lineTo(size.width * 0.77, size.height * 0.40)
+        ..lineTo(size.width * 0.72, size.height * 0.68)
+        ..lineTo(size.width * 0.88, size.height * 0.27)
+        ..lineTo(size.width * 0.80, size.height * 0.30)
+        ..close();
+      canvas.drawPath(path, lightning);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _WeatherBackdropPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.isDark != isDark ||
+      oldDelegate.weather != weather ||
+      oldDelegate.foreground != foreground;
 }
 
 class _CulturalOrb extends StatelessWidget {
@@ -2251,6 +2587,8 @@ class _CountrySelectionPageState extends State<CountrySelectionPage> {
     }
     activeWorkerCountry.value = country;
     activeWorkerLanguage.value = language;
+    activeWorkerReligion.value = UserReligion.notSet;
+    unawaited(_saveWorkerSelection(country, language));
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => WorkerUtilityShellPage(language: language),
@@ -2283,52 +2621,196 @@ class _CountrySelectionPageState extends State<CountrySelectionPage> {
         ),
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(28, 42, 28, 30),
+        child: Stack(
+          fit: StackFit.expand,
           children: [
-            Text(
-              'Which country/region and language do you want to use?',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                color: scheme.onSurface,
-                fontWeight: FontWeight.w500,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 28),
-            _RegionLanguageCard(
-              title: 'Country/Region:',
-              value: country == null
-                  ? 'Choose your country or region'
-                  : '${country.flag}  ${country.name}',
-              onTap: _openCountryPicker,
-            ),
-            const SizedBox(height: 12),
-            _RegionLanguageCard(
-              title: 'Language:',
-              value: _selectedLanguageName ?? 'Choose a language',
-              enabled: country != null,
-              onTap: _openLanguagePicker,
-            ),
-            const SizedBox(height: 32),
-            SizedBox(
-              height: 58,
-              child: FilledButton(
-                onPressed: _done,
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppPalette.flagYellow,
-                  foregroundColor: AppPalette.flagNavy,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  textStyle: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
+            const _MultilingualWelcomeMotion(),
+            ListView(
+              padding: const EdgeInsets.fromLTRB(28, 42, 28, 30),
+              children: [
+                Text(
+                  'Which country/region and language do you want to use?',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    color: scheme.onSurface,
+                    fontWeight: FontWeight.w500,
+                    height: 1.35,
                   ),
                 ),
-                child: const Text('Done'),
-              ),
+                const SizedBox(height: 28),
+                _RegionLanguageCard(
+                  title: 'Country/Region:',
+                  value: country == null
+                      ? 'Choose your country or region'
+                      : '${country.flag}  ${country.name}',
+                  onTap: _openCountryPicker,
+                ),
+                const SizedBox(height: 12),
+                _RegionLanguageCard(
+                  title: 'Language:',
+                  value: _selectedLanguageName ?? 'Choose a language',
+                  enabled: country != null,
+                  onTap: _openLanguagePicker,
+                ),
+                const SizedBox(height: 32),
+                SizedBox(
+                  height: 58,
+                  child: FilledButton(
+                    onPressed: _done,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppPalette.flagYellow,
+                      foregroundColor: AppPalette.flagNavy,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    child: const Text('Done'),
+                  ),
+                ),
+              ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+const _welcomeLanguageWords = <String>[
+  'Select your country',
+  'আপনার দেশ নির্বাচন করুন',
+  'अपना देश चुनें',
+  '选择你的国家',
+  'Choisissez votre pays',
+  'Elige tu país',
+  'اختر بلدك',
+  'あなたの国を選択',
+  'Pilih negara anda',
+  'Выберите свою страну',
+];
+
+class _MultilingualWelcomeMotion extends StatefulWidget {
+  const _MultilingualWelcomeMotion();
+
+  @override
+  State<_MultilingualWelcomeMotion> createState() =>
+      _MultilingualWelcomeMotionState();
+}
+
+class _MultilingualWelcomeMotionState extends State<_MultilingualWelcomeMotion>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 20),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (!WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations) {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion =
+        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    return IgnorePointer(
+      child: ClipRect(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) => LayoutBuilder(
+            builder: (context, constraints) {
+              final t = reduceMotion ? 0.5 : _controller.value;
+              final travel = constraints.maxWidth + 760;
+              return Stack(
+                children: [
+                  _welcomeLane(
+                    top: constraints.maxHeight * 0.12,
+                    x: -420 + travel * t,
+                    text: _welcomeLanguageWords,
+                    size: 27,
+                    opacity: 0.16,
+                  ),
+                  _welcomeLane(
+                    top: constraints.maxHeight * 0.31,
+                    x: constraints.maxWidth + 120 - travel * t,
+                    text: _welcomeLanguageWords.reversed.toList(),
+                    size: 22,
+                    opacity: 0.12,
+                  ),
+                  _welcomeLane(
+                    top: constraints.maxHeight * 0.56,
+                    x: -620 + travel * (1 - t),
+                    text: _welcomeLanguageWords,
+                    size: 31,
+                    opacity: 0.13,
+                  ),
+                  _welcomeLane(
+                    top: constraints.maxHeight * 0.77,
+                    x: constraints.maxWidth + 80 - travel * (1 - t),
+                    text: _welcomeLanguageWords.reversed.toList(),
+                    size: 24,
+                    opacity: 0.11,
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _welcomeLane({
+    required double top,
+    required double x,
+    required List<String> text,
+    required double size,
+    required double opacity,
+  }) {
+    final textColor = Theme.of(context).brightness == Brightness.dark
+        ? Colors.white
+        : AppPalette.flagNavy;
+    return Positioned(
+      top: top,
+      left: 0,
+      child: Transform.translate(
+        offset: Offset(x, math.sin(_controller.value * math.pi * 2) * 8),
+        child: Opacity(
+          opacity: opacity,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final word in text) ...[
+                Text(
+                  word,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: size,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.6,
+                  ),
+                ),
+                const SizedBox(width: 52),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -2526,6 +3008,10 @@ class FirstUseGuidePage extends StatelessWidget {
 
   void _continue(BuildContext context) {
     activeWorkerLanguage.value = language;
+    if (country != null) {
+      activeWorkerCountry.value = country;
+      unawaited(_saveWorkerSelection(country!, language));
+    }
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => WorkerUtilityShellPage(language: language),
@@ -2678,7 +3164,343 @@ class FirstUseGuidePage extends StatelessWidget {
   }
 }
 
-// Reference-informed utility shell: compact worker actions, four clear destinations,
+class FIMWelcomePage extends StatefulWidget {
+  const FIMWelcomePage({super.key, required this.country});
+
+  final CountryOption country;
+
+  @override
+  State<FIMWelcomePage> createState() => _FIMWelcomePageState();
+}
+
+class _FIMWelcomePageState extends State<FIMWelcomePage> {
+  late CountryOption _country = widget.country;
+  late final Future<List<CountryOption>> _countries = _loadCountryOptions();
+
+  Future<void> _changeCountry() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        var query = '';
+        return StatefulBuilder(
+          builder: (context, setSheetState) => SafeArea(
+            child: SizedBox(
+              height: MediaQuery.sizeOf(context).height * 0.82,
+              child: FutureBuilder<List<CountryOption>>(
+                future: _countries,
+                builder: (context, snapshot) {
+                  if (!snapshot.hasData) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  final countries = snapshot.data!
+                      .where((country) => country.name.toLowerCase().contains(
+                            query.trim().toLowerCase(),
+                          ))
+                      .toList(growable: false);
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Change country or region',
+                          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900),
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          autofocus: true,
+                          onChanged: (value) => setSheetState(() => query = value),
+                          decoration: const InputDecoration(
+                            prefixIcon: Icon(Icons.search_rounded),
+                            hintText: 'Search country or region',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Expanded(
+                          child: ListView.builder(
+                            itemCount: countries.length,
+                            itemBuilder: (_, index) {
+                              final country = countries[index];
+                              return _CountryButton(
+                                country: country,
+                                onPressed: () {
+                                  setState(() => _country = country);
+                                  activeWorkerCountry.value = country;
+                                  Navigator.of(sheetContext).pop();
+                                },
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final country = _country;
+    final scheme = Theme.of(context).colorScheme;
+    final services = const [
+      ('Government checks', Icons.verified_outlined),
+      ('Tickets & events', Icons.confirmation_number_outlined),
+      ('Expat experience map', Icons.map_outlined),
+      ('Malay learning', Icons.menu_book_outlined),
+      ('Help & information', Icons.support_agent_outlined),
+      ('Daily tools', Icons.build_circle_outlined),
+    ];
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(24, 42, 24, 32),
+          children: [
+            Center(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(28),
+                child: Image.asset(
+                  _workerLogoAsset,
+                  width: 92,
+                  height: 92,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
+            Text(
+              'FIM - Foreigner in Malaysia',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(fontWeight: FontWeight.w900, letterSpacing: -0.7),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Your practical companion for living, working, travelling and finding trusted services in Malaysia.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: scheme.onSurface.withValues(alpha: 0.68),
+                height: 1.45,
+                fontSize: 15,
+              ),
+            ),
+            const SizedBox(height: 24),
+            CivicHeroPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _HeroStatusPill(label: 'WHAT FIM OFFERS'),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'One calm place to start your Malaysia journey.',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      height: 1.15,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'FIM connects you with official links, practical guides and useful tools. It does not replace government websites or sell tickets.',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.76),
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+            Text(
+              'Inside FIM',
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 10),
+            for (final service in services)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  tileColor: scheme.surface,
+                  leading: Icon(service.$2, color: scheme.primary),
+                  title: Text(
+                    service.$1,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 14),
+            Text(
+              '${country.flag}  ${country.name} is your starting country · English is your default language',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: scheme.onSurface.withValues(alpha: 0.62),
+                fontSize: 12,
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 56,
+              child: FilledButton.icon(
+                onPressed: () => _openFirstLaunchSetup(context, country),
+                icon: const Icon(Icons.arrow_forward_rounded),
+                label: const Text('Open FIM'),
+              ),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: _changeCountry,
+              icon: const Icon(Icons.public_rounded),
+              label: Text('Change country · ${country.name}'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _openFirstLaunchSetup(
+  BuildContext context,
+  CountryOption country,
+) async {
+  var selectedTheme = appThemeMode.value;
+  var selectedReligion = UserReligion.notSet;
+  var confirmedCountry = false;
+  final completed = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (context, setDialogState) => AlertDialog(
+        title: const Text('Set up FIM'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Choose your defaults now. You can change everything later in Settings.',
+              ),
+              const SizedBox(height: 16),
+              Card(
+                margin: EdgeInsets.zero,
+                child: CheckboxListTile(
+                  value: confirmedCountry,
+                  onChanged: (value) {
+                    setDialogState(() => confirmedCountry = value ?? false);
+                  },
+                  secondary: Text(
+                    country.flag,
+                    style: const TextStyle(fontSize: 26),
+                  ),
+                  title: Text(
+                    'Country: ${country.name}',
+                    style: const TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                  subtitle: const Text('Confirm this is your selected country.'),
+                  controlAffinity: ListTileControlAffinity.trailing,
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Appearance',
+                style: TextStyle(fontWeight: FontWeight.w900),
+              ),
+              for (final option in <(ThemeMode, String, IconData)>[
+                (ThemeMode.system, 'System default', Icons.brightness_auto),
+                (ThemeMode.light, 'Light', Icons.light_mode_outlined),
+                (ThemeMode.dark, 'Dark', Icons.dark_mode_outlined),
+              ])
+                RadioListTile<ThemeMode>(
+                  contentPadding: EdgeInsets.zero,
+                  value: option.$1,
+                  groupValue: selectedTheme,
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setDialogState(() => selectedTheme = value);
+                  },
+                  secondary: Icon(option.$3),
+                  title: Text(option.$2),
+                ),
+              const SizedBox(height: 8),
+              const Text(
+                'Religion (optional)',
+                style: TextStyle(fontWeight: FontWeight.w900),
+              ),
+              RadioListTile<UserReligion>(
+                contentPadding: EdgeInsets.zero,
+                value: UserReligion.notSet,
+                groupValue: selectedReligion,
+                onChanged: (value) {
+                  if (value != null) setDialogState(() => selectedReligion = value);
+                },
+                title: const Text('Prefer not to say'),
+              ),
+              RadioListTile<UserReligion>(
+                contentPadding: EdgeInsets.zero,
+                value: UserReligion.islam,
+                groupValue: selectedReligion,
+                onChanged: (value) {
+                  if (value != null) setDialogState(() => selectedReligion = value);
+                },
+                title: const Text('Islam'),
+                subtitle: const Text('Prayer times and optional alarms will be available.'),
+              ),
+              RadioListTile<UserReligion>(
+                contentPadding: EdgeInsets.zero,
+                value: UserReligion.other,
+                groupValue: selectedReligion,
+                onChanged: (value) {
+                  if (value != null) setDialogState(() => selectedReligion = value);
+                },
+                title: const Text('Other / prefer not to say'),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: confirmedCountry
+                ? () => Navigator.of(dialogContext).pop(true)
+                : null,
+            child: const Text('Save defaults'),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (completed != true || !context.mounted) return;
+  appThemeMode.value = selectedTheme;
+  activeWorkerCountry.value = country;
+  activeWorkerLanguage.value = AppLanguage.english;
+  activeWorkerReligion.value = selectedReligion;
+  await _saveWorkerSelection(
+    country,
+    AppLanguage.english,
+    religion: selectedReligion,
+  );
+  if (!context.mounted) return;
+  Navigator.of(context).pushAndRemoveUntil(
+    MaterialPageRoute<void>(
+      builder: (_) => const WorkerUtilityShellPage(
+        language: AppLanguage.english,
+      ),
+    ),
+    (route) => false,
+  );
+}
+
+// Reference-informed utility shell: compact worker actions, three clear destinations,
 // monochrome surfaces, and retained access to every established service and country hub.
 class WorkerLaunchPage extends StatefulWidget {
   const WorkerLaunchPage({super.key});
@@ -2711,11 +3533,32 @@ class _WorkerLaunchPageState extends State<WorkerLaunchPage>
     );
   }
 
-  void _openLanguageSelection() {
+  Future<void> _openLanguageSelection() async {
     if (!mounted || _didNavigate) return;
     _didNavigate = true;
+    final saved = await _loadWorkerSelection();
+    if (!mounted) return;
+    if (saved == null) {
+      final countries = await _loadCountryOptions();
+      final malaysia = countries.firstWhere(
+        (country) => country.code.toUpperCase() == 'MY',
+      );
+      activeWorkerCountry.value = malaysia;
+      activeWorkerLanguage.value = AppLanguage.english;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => FIMWelcomePage(country: malaysia),
+        ),
+      );
+      return;
+    }
+    activeWorkerCountry.value = saved.country;
+    activeWorkerLanguage.value = saved.language;
+    activeWorkerReligion.value = saved.religion;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => const LanguageSelectionPage()),
+      MaterialPageRoute<void>(
+        builder: (_) => WorkerUtilityShellPage(language: saved.language),
+      ),
     );
   }
 
@@ -2819,6 +3662,7 @@ class WorkerUtilityShellPage extends StatefulWidget {
 }
 
 class _WorkerUtilityShellPageState extends State<WorkerUtilityShellPage> {
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
   var _selectedIndex = 0;
   var _isExitPromptOpen = false;
 
@@ -2883,6 +3727,15 @@ class _WorkerUtilityShellPageState extends State<WorkerUtilityShellPage> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _inviteFriend(dialogContext),
+                    icon: const Icon(Icons.share_rounded),
+                    label: Text(_inviteLabelFor(widget.language)),
+                  ),
+                ),
               ],
             ),
           ),
@@ -2891,6 +3744,23 @@ class _WorkerUtilityShellPageState extends State<WorkerUtilityShellPage> {
     );
     _isExitPromptOpen = false;
     if (shouldExit == true && mounted) await SystemNavigator.pop();
+  }
+
+  Future<void> _inviteFriend(BuildContext dialogContext) async {
+    final label = _inviteLabelFor(widget.language);
+    final message = _inviteMessageFor(widget.language);
+    try {
+      await const MethodChannel('fim/share').invokeMethod<void>(
+        'shareText',
+        {'text': message},
+      );
+    } catch (_) {
+      if (dialogContext.mounted) {
+        ScaffoldMessenger.of(dialogContext).showSnackBar(
+          SnackBar(content: Text('$label: $message')),
+        );
+      }
+    }
   }
 
   String _serviceTitle(ServiceId id) {
@@ -2925,7 +3795,152 @@ class _WorkerUtilityShellPageState extends State<WorkerUtilityShellPage> {
   void _openTicketPortal() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => MalaysiaTicketPortalPage(
+        builder: (_) => UnifiedTicketsPage(language: widget.language),
+      ),
+    );
+  }
+
+  void _openServicesPage() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ServiceHomePage(language: widget.language),
+      ),
+    );
+  }
+
+  void _openSettingsPage() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsPage(currentLanguage: widget.language),
+      ),
+    );
+  }
+
+  void _openBottomDestination(int index) {
+    setState(() => _selectedIndex = index);
+    switch (index) {
+      case 0:
+        return;
+      case 1:
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => _LearningTab(
+              language: widget.language,
+              onOpenCountryHub: _openCountryHub,
+            ),
+          ),
+        );
+      case 2:
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => _HelpTab(
+              language: widget.language,
+              onOpenCountryHub: _openCountryHub,
+              onOpenAppInformation: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => AppInformationPage(copy: _copy),
+                ),
+              ),
+              onOpenPrivacy: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => PrivacyPage(copy: _copy),
+                ),
+              ),
+              onOpenCreatorProfile: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => CreatorProfilePage(copy: _copy),
+                ),
+              ),
+            ),
+          ),
+        );
+    }
+  }
+
+  void _openMoneyManager() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MoneyManagerPage(
+          languageName: _copy.languageName,
+          currencyCode: activeWorkerCountry.value?.currencyCode ?? 'MYR',
+        ),
+      ),
+    );
+  }
+
+  void _openExperienceMap() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ExpatExperienceMapPage(
+          isBangla: widget.language == AppLanguage.bangla,
+        ),
+      ),
+    );
+  }
+
+  void _openToolsPage() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ToolsPage(language: widget.language, onTool: _openTool),
+      ),
+    );
+  }
+
+  void _openPrayerTimes() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => StatusWebViewPage(
+          title: widget.language == AppLanguage.bangla
+              ? 'নামাজের সময়'
+              : 'Prayer times',
+          url: 'https://www.e-solat.gov.my/',
+          copy: _copy,
+        ),
+      ),
+    );
+  }
+
+  void _openNewsPortal() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => StatusWebViewPage(
+          title: widget.language == AppLanguage.bangla
+              ? 'বিদেশি কর্মী সংবাদ'
+              : 'Foreigner updates',
+          url: 'https://esd.imi.gov.my/portal/latest-news/announcement/',
+          copy: _copy,
+        ),
+      ),
+    );
+  }
+
+  void _openHadithPortal() {
+    if (activeWorkerReligion.value != UserReligion.islam) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => StatusWebViewPage(
+          title: widget.language == AppLanguage.bangla
+              ? 'হাদিস পোর্টাল'
+              : 'Hadith portal',
+          url: 'https://sunnah.com/',
+          copy: _copy,
+        ),
+      ),
+    );
+  }
+
+  void _showGamesComingSoon() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GamesPage(language: widget.language),
+      ),
+    );
+  }
+
+  void _openJobsGroups() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FimJobsGroupsPage(
           isBangla: widget.language == AppLanguage.bangla,
         ),
       ),
@@ -3005,33 +4020,6 @@ class _WorkerUtilityShellPageState extends State<WorkerUtilityShellPage> {
   }
 
   String _navigationLabel(int index) {
-    if (index == 3) {
-      const communityLabels = <AppLanguage, String>{
-        AppLanguage.english: 'Community',
-        AppLanguage.bangla: 'কমিউনিটি',
-        AppLanguage.malay: 'Komuniti',
-        AppLanguage.indonesian: 'Komunitas',
-        AppLanguage.tamil: 'சமூகம்',
-        AppLanguage.urdu: 'کمیونٹی',
-        AppLanguage.hindi: 'समुदाय',
-        AppLanguage.nepali: 'समुदाय',
-        AppLanguage.burmese: 'အသိုင်းအဝိုင်း',
-        AppLanguage.thai: 'ชุมชน',
-        AppLanguage.khmer: 'សហគមន៍',
-        AppLanguage.filipino: 'Komunidad',
-        AppLanguage.chinese: '社区',
-        AppLanguage.vietnamese: 'Cộng đồng',
-        AppLanguage.sinhala: 'ප්‍රජාව',
-        AppLanguage.korean: '커뮤니티',
-        AppLanguage.japanese: 'コミュニティ',
-        AppLanguage.german: 'Community',
-        AppLanguage.french: 'Communauté',
-        AppLanguage.spanish: 'Comunidad',
-        AppLanguage.arabic: 'المجتمع',
-        AppLanguage.russian: 'Сообщество',
-      };
-      return communityLabels[widget.language] ?? 'Community';
-    }
     const labels = <AppLanguage, List<String>>{
       AppLanguage.english: ['Home', 'Learn', 'Help & info'],
       AppLanguage.bangla: ['হোম', 'শেখা', 'সহায়তা ও তথ্য'],
@@ -3061,39 +4049,6 @@ class _WorkerUtilityShellPageState extends State<WorkerUtilityShellPage> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = <Widget>[
-      _WorkerDashboardTab(
-        language: widget.language,
-        copy: _copy,
-        serviceTitle: _serviceTitle,
-        onService: _openService,
-        onTool: _openTool,
-        onOpenCountryHub: _openCountryHub,
-        onOpenTicketPortal: _openTicketPortal,
-      ),
-      _LearningTab(
-        language: widget.language,
-        onOpenCountryHub: _openCountryHub,
-      ),
-      _HelpTab(
-        language: widget.language,
-        onOpenCountryHub: _openCountryHub,
-        onOpenAppInformation: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => AppInformationPage(copy: _copy),
-          ),
-        ),
-        onOpenPrivacy: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => PrivacyPage(copy: _copy)),
-        ),
-        onOpenCreatorProfile: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => CreatorProfilePage(copy: _copy),
-          ),
-        ),
-      ),
-      CommunityEmailPage(isBangla: widget.language == AppLanguage.bangla),
-    ];
     return PopScope<void>(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -3102,10 +4057,59 @@ class _WorkerUtilityShellPageState extends State<WorkerUtilityShellPage> {
       child: Directionality(
         textDirection: _copy.direction,
         child: Scaffold(
+          key: _scaffoldKey,
+          drawer: _FimMenuDrawer(
+            language: widget.language,
+            onGovernment: _openServicesPage,
+            onTickets: _openTicketPortal,
+            onExperienceMap: _openExperienceMap,
+            onTools: _openToolsPage,
+            onMoneyManager: _openMoneyManager,
+            onGames: _showGamesComingSoon,
+            onJobsGroups: _openJobsGroups,
+            onLearn: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => _LearningTab(
+                  language: widget.language,
+                  onOpenCountryHub: _openCountryHub,
+                ),
+              ),
+            ),
+            onHelp: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => _HelpTab(
+                  language: widget.language,
+                  onOpenCountryHub: _openCountryHub,
+                  onOpenAppInformation: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => AppInformationPage(copy: _copy),
+                    ),
+                  ),
+                  onOpenPrivacy: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => PrivacyPage(copy: _copy),
+                    ),
+                  ),
+                  onOpenCreatorProfile: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => CreatorProfilePage(copy: _copy),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            onManual: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => UserManualPage(
+                  isBangla: widget.language == AppLanguage.bangla,
+                ),
+              ),
+            ),
+            onSettings: _openSettingsPage,
+          ),
           appBar: _AppBar(
-            title: _selectedIndex == 0
-                ? _appTitle
-                : _navigationLabel(_selectedIndex),
+            title: _appTitle,
+            onOpenMenu: () => _scaffoldKey.currentState?.openDrawer(),
             onOpenManual: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => UserManualPage(
@@ -3113,40 +4117,70 @@ class _WorkerUtilityShellPageState extends State<WorkerUtilityShellPage> {
                 ),
               ),
             ),
-            leading: IconButton(
-              tooltip: _copy.backToLanguages,
-              onPressed: () => Navigator.of(context).pushReplacement(
-                MaterialPageRoute<void>(
-                  builder: (_) => const LanguageSelectionPage(),
+            showWeather: true,
+            onOpenLanguages: _openSettingsPage,
+          ),
+          body: _WorkerDashboardTab(
+            language: widget.language,
+            copy: _copy,
+            serviceTitle: _serviceTitle,
+            onService: _openService,
+            onTool: _openTool,
+            onOpenCountryHub: _openCountryHub,
+            onOpenTicketPortal: _openTicketPortal,
+            onOpenServices: _openServicesPage,
+            onOpenExperienceMap: _openExperienceMap,
+            onOpenTools: _openToolsPage,
+            onOpenMoneyManager: _openMoneyManager,
+            onOpenPrayerTimes: _openPrayerTimes,
+            onOpenWeather: () => _showWeatherReport(context),
+            showPrayerTimes: activeWorkerReligion.value == UserReligion.islam,
+            onOpenNews: _openNewsPortal,
+            onOpenHadith: _openHadithPortal,
+            showHadith: activeWorkerReligion.value == UserReligion.islam,
+            onOpenLearn: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => _LearningTab(
+                  language: widget.language,
+                  onOpenCountryHub: _openCountryHub,
                 ),
               ),
-              icon: const Icon(Icons.language_rounded),
             ),
-          ),
-          body: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeOutCubic,
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0.025, 0),
-                  end: Offset.zero,
-                ).animate(animation),
-                child: child,
+            onOpenHelp: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => _HelpTab(
+                  language: widget.language,
+                  onOpenCountryHub: _openCountryHub,
+                  onOpenAppInformation: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => AppInformationPage(copy: _copy),
+                    ),
+                  ),
+                  onOpenPrivacy: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => PrivacyPage(copy: _copy),
+                    ),
+                  ),
+                  onOpenCreatorProfile: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => CreatorProfilePage(copy: _copy),
+                    ),
+                  ),
+                ),
               ),
             ),
-            child: KeyedSubtree(
-              key: ValueKey(_selectedIndex),
-              child: pages[_selectedIndex],
+            onOpenManual: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => UserManualPage(
+                  isBangla: widget.language == AppLanguage.bangla,
+                ),
+              ),
             ),
+            onOpenGames: _showGamesComingSoon,
           ),
           bottomNavigationBar: NavigationBar(
             selectedIndex: _selectedIndex,
-            onDestinationSelected: (index) =>
-                setState(() => _selectedIndex = index),
-            height: 74,
+            onDestinationSelected: _openBottomDestination,
             destinations: [
               NavigationDestination(
                 icon: const Icon(Icons.grid_view_rounded),
@@ -3160,14 +4194,1143 @@ class _WorkerUtilityShellPageState extends State<WorkerUtilityShellPage> {
                 icon: const Icon(Icons.support_agent_outlined),
                 label: _navigationLabel(2),
               ),
-              NavigationDestination(
-                icon: const Icon(Icons.forum_outlined),
-                label: _navigationLabel(3),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key, required this.currentLanguage});
+
+  final AppLanguage currentLanguage;
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  late final Future<List<CountryOption>> _countries = _loadCountryOptions();
+  CountryOption? _country;
+  late AppLanguage _language = widget.currentLanguage;
+  UserReligion _religion = activeWorkerReligion.value;
+  bool _prayerAlarmsEnabled = false;
+  bool _dailyUpdatesEnabled = false;
+  final Map<String, TimeOfDay> _prayerTimes = {
+    'Fajr': const TimeOfDay(hour: 5, minute: 30),
+    'Dhuhr': const TimeOfDay(hour: 13, minute: 15),
+    'Asr': const TimeOfDay(hour: 16, minute: 45),
+    'Maghrib': const TimeOfDay(hour: 19, minute: 20),
+    'Isha': const TimeOfDay(hour: 20, minute: 35),
+  };
+  @override
+  void initState() {
+    super.initState();
+    _country = activeWorkerCountry.value;
+    _loadPrayerPreferences();
+  }
+
+  Future<void> _loadPrayerPreferences() async {
+    final preferences = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _prayerAlarmsEnabled = preferences.getBool(_savedPrayerAlarmsKey) ?? false;
+      _dailyUpdatesEnabled = preferences.getBool(_savedDailyUpdatesKey) ?? false;
+      for (final prayer in _prayerTimes.keys) {
+        final encoded = preferences.getString('$_savedPrayerTimePrefix$prayer');
+        final parts = encoded?.split(':');
+        if (parts?.length == 2) {
+          final hour = int.tryParse(parts![0]);
+          final minute = int.tryParse(parts[1]);
+          if (hour != null && minute != null) {
+            _prayerTimes[prayer] = TimeOfDay(hour: hour, minute: minute);
+          }
+        }
+      }
+    });
+  }
+
+  String _religionLabel(UserReligion religion) {
+    if (widget.currentLanguage == AppLanguage.bangla) {
+      return switch (religion) {
+        UserReligion.notSet => 'নির্বাচন করা হয়নি',
+        UserReligion.islam => 'ইসলাম',
+        UserReligion.christianity => 'খ্রিস্টধর্ম',
+        UserReligion.hinduism => 'হিন্দুধর্ম',
+        UserReligion.buddhism => 'বৌদ্ধধর্ম',
+        UserReligion.other => 'অন্যান্য',
+      };
+    }
+    return switch (religion) {
+      UserReligion.notSet => 'Not selected',
+      UserReligion.islam => 'Islam',
+      UserReligion.christianity => 'Christianity',
+      UserReligion.hinduism => 'Hinduism',
+      UserReligion.buddhism => 'Buddhism',
+      UserReligion.other => 'Other / prefer not to say',
+    };
+  }
+
+  String _prayerBanglaName(String prayer) => switch (prayer) {
+    'Fajr' => 'ফজর',
+    'Dhuhr' => 'যোহর',
+    'Asr' => 'আসর',
+    'Maghrib' => 'মাগরিব',
+    'Isha' => 'এশা',
+    _ => prayer,
+  };
+
+  Future<void> _pickReligion() async {
+    final selected = await showModalBottomSheet<UserReligion>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.only(bottom: 20),
+          children: [
+            for (final religion in UserReligion.values)
+              ListTile(
+                leading: Icon(
+                  religion == UserReligion.islam
+                      ? Icons.mosque_outlined
+                      : Icons.public_outlined,
+                ),
+                title: Text(_religionLabel(religion)),
+                trailing: religion == _religion
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () => Navigator.of(sheetContext).pop(religion),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || selected == null) return;
+    setState(() {
+      _religion = selected;
+      if (selected != UserReligion.islam) _prayerAlarmsEnabled = false;
+    });
+    if (selected != UserReligion.islam) {
+      await PrayerAlarmService.cancelPrayerReminders();
+    }
+    if (_dailyUpdatesEnabled) {
+      await FirebaseNotificationService.enableDailyUpdates(
+        includeHadith: selected == UserReligion.islam,
+      );
+    }
+  }
+
+  Future<void> _setPrayerAlarm(bool enabled) async {
+    if (enabled) {
+      final granted = await PrayerAlarmService.requestPermissions();
+      if (!granted && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              widget.currentLanguage == AppLanguage.bangla
+                  ? 'নোটিফিকেশন অনুমতি না দিলে prayer alarm দেখানো যাবে না।'
+                  : 'Notification permission is needed for prayer reminders.',
+            ),
+          ),
+        );
+        return;
+      }
+      await _schedulePrayerAlarms();
+    } else {
+      await PrayerAlarmService.cancelPrayerReminders();
+    }
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool(_savedPrayerAlarmsKey, enabled);
+    if (mounted) setState(() => _prayerAlarmsEnabled = enabled);
+  }
+
+  Future<void> _setDailyUpdates(bool enabled) async {
+    if (enabled) {
+      await FirebaseNotificationService.enableDailyUpdates(
+        includeHadith: _religion == UserReligion.islam,
+      );
+    } else {
+      await FirebaseNotificationService.disableDailyUpdates();
+    }
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setBool(_savedDailyUpdatesKey, enabled);
+    if (mounted) setState(() => _dailyUpdatesEnabled = enabled);
+  }
+
+  Future<void> _schedulePrayerAlarms() async {
+    final today = DateTime.now();
+    final times = <String, DateTime>{
+      for (final entry in _prayerTimes.entries)
+        entry.key: DateTime(
+          today.year,
+          today.month,
+          today.day,
+          entry.value.hour,
+          entry.value.minute,
+        ),
+    };
+    await PrayerAlarmService.scheduleDailyPrayerReminders(
+      prayerTimes: times,
+      isBangla: widget.currentLanguage == AppLanguage.bangla,
+    );
+  }
+
+  Future<void> _pickPrayerTime(String prayer) async {
+    final selected = await showTimePicker(
+      context: context,
+      initialTime: _prayerTimes[prayer]!,
+    );
+    if (!mounted || selected == null) return;
+    setState(() => _prayerTimes[prayer] = selected);
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(
+      '$_savedPrayerTimePrefix$prayer',
+      '${selected.hour}:${selected.minute}',
+    );
+    if (_prayerAlarmsEnabled) await _schedulePrayerAlarms();
+  }
+
+  Future<void> _pickCountry(List<CountryOption> countries) async {
+    final selected = await showModalBottomSheet<CountryOption>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SizedBox(
+        height: MediaQuery.sizeOf(context).height * .78,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          children: [
+            Text(
+              'Country / Region',
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 10),
+            for (final country in countries)
+              _CountryButton(
+                country: country,
+                onPressed: () => Navigator.of(sheetContext).pop(country),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || selected == null) return;
+    setState(() {
+      _country = selected;
+      final suggested = _countryLanguageDefaults[selected.code.toUpperCase()];
+      if (suggested != null) _language = suggested;
+    });
+  }
+
+  Future<void> _pickLanguage() async {
+    final country = _country;
+    if (country == null) return;
+    final names = {...country.languages, 'English'}.toList();
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        children: [
+          Text(
+            'Language',
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 10),
+          for (final name in names)
+            _LanguageChoiceButton(
+              name: name,
+              supported: _appLanguageForLabel(name) != null,
+              onPressed: () => Navigator.of(sheetContext).pop(name),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || selected == null) return;
+    setState(
+      () => _language = _appLanguageForLabel(selected) ?? AppLanguage.english,
+    );
+  }
+
+  Future<void> _save() async {
+    final country = _country;
+    if (country == null) return;
+    activeWorkerCountry.value = country;
+    activeWorkerLanguage.value = _language;
+    activeWorkerReligion.value = _religion;
+    await _saveWorkerSelection(country, _language, religion: _religion);
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (_) => WorkerUtilityShellPage(language: _language),
+      ),
+      (route) => false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bn = widget.currentLanguage == AppLanguage.bangla;
+    return Directionality(
+      textDirection: appCopies[widget.currentLanguage]!.direction,
+      child: Scaffold(
+        appBar: _AppBar(
+          title: bn ? 'সেটিংস ও প্রাইভেসি' : 'Settings & privacy',
+          leading: IconButton(
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.arrow_back_rounded),
+          ),
+        ),
+        body: FutureBuilder<List<CountryOption>>(
+          future: _countries,
+          builder: (context, snapshot) {
+            if (!snapshot.hasData)
+              return const Center(child: CircularProgressIndicator());
+            final country = _country;
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+              children: [
+                CivicHeroPanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.tune_rounded,
+                        color: Colors.white,
+                        size: 34,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        bn ? 'আপনার FIM পছন্দ' : 'Your FIM preferences',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 23,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        bn ? 'Country ও ভাষা এখান থেকেই পরিবর্তন করুন।' : 'Change your country and app language only from this settings page.',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: .76),
+                          height: 1.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _SettingsChoiceCard(
+                  icon: Icons.public_rounded,
+                  title: bn ? 'দেশ / অঞ্চল' : 'Country / region',
+                  value: country == null
+                      ? 'Not selected'
+                      : '${country.flag}  ${country.name}',
+                  onTap: () => _pickCountry(snapshot.data!),
+                ),
+                const SizedBox(height: 12),
+                _SettingsChoiceCard(
+                  icon: Icons.translate_rounded,
+                  title: bn ? 'অ্যাপের ভাষা' : 'App language',
+                  value: appCopies[_language]!.languageName,
+                  onTap: _pickLanguage,
+                ),
+                const SizedBox(height: 12),
+                _SettingsChoiceCard(
+                  icon: Icons.favorite_outline_rounded,
+                  title: bn ? 'আপনার ধর্ম' : 'Your religion',
+                  value: _religionLabel(_religion),
+                  onTap: _pickReligion,
+                ),
+                if (_religion == UserReligion.islam) ...[
+                  const SizedBox(height: 12),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.mosque_outlined),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  bn ? 'নামাজের সময় ও অ্যালার্ম' : 'Prayer times & alarms',
+                                  style: const TextStyle(fontWeight: FontWeight.w900),
+                                ),
+                              ),
+                              Switch(
+                                value: _prayerAlarmsEnabled,
+                                onChanged: _setPrayerAlarm,
+                              ),
+                            ],
+                          ),
+                          Text(
+                            bn
+                                ? 'আপনার এলাকার e-Solat সময় দেখে সময়গুলো মিলিয়ে নিন। অ্যালার্ম চালু করলে প্রতিদিন notification আসবে।'
+                                : 'Check the official e-Solat timetable for your area and adjust these times. Enabled reminders repeat daily.',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .64),
+                              fontSize: 12,
+                              height: 1.4,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          for (final prayer in _prayerTimes.keys)
+                            ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.access_time_rounded, size: 20),
+                              title: Text(
+                                bn ? _prayerBanglaName(prayer) : prayer,
+                                style: const TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              trailing: Text(
+                                _prayerTimes[prayer]!.format(context),
+                                style: const TextStyle(fontWeight: FontWeight.w900),
+                              ),
+                              onTap: () => _pickPrayerTime(prayer),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Card(
+                  child: SwitchListTile(
+                    secondary: const Icon(Icons.notifications_active_outlined),
+                    title: Text(bn ? 'দৈনিক আপডেট' : 'Daily updates'),
+                    subtitle: Text(
+                      bn
+                          ? 'সরকারি foreigner news${_religion == UserReligion.islam ? ' ও Hadith' : ''} notification পেতে চালু করুন।'
+                          : 'Receive official foreigner news${_religion == UserReligion.islam ? ' and Hadith' : ''} notifications.',
+                    ),
+                    value: _dailyUpdatesEnabled,
+                    onChanged: _setDailyUpdates,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ValueListenableBuilder<ThemeMode>(
+                  valueListenable: appThemeMode,
+                  builder: (context, mode, _) => _SettingsChoiceCard(
+                    icon: mode == ThemeMode.dark
+                        ? Icons.dark_mode_rounded
+                        : mode == ThemeMode.light
+                        ? Icons.light_mode_rounded
+                        : Icons.brightness_auto_rounded,
+                    title: bn ? 'অ্যাপ থিম' : 'App theme',
+                    value: mode == ThemeMode.dark
+                        ? (bn ? 'ডার্ক' : 'Dark')
+                        : mode == ThemeMode.light
+                        ? (bn ? 'লাইট' : 'Light')
+                        : (bn ? 'সিস্টেম' : 'System default'),
+                    onTap: () async {
+                      final selected = await showModalBottomSheet<ThemeMode>(
+                        context: context,
+                        showDragHandle: true,
+                        builder: (sheetContext) => SafeArea(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final option in ThemeMode.values)
+                                ListTile(
+                                  leading: Icon(
+                                    option == ThemeMode.dark
+                                        ? Icons.dark_mode_rounded
+                                        : option == ThemeMode.light
+                                        ? Icons.light_mode_rounded
+                                        : Icons.brightness_auto_rounded,
+                                  ),
+                                  title: Text(
+                                    option == ThemeMode.dark
+                                        ? 'Dark'
+                                        : option == ThemeMode.light
+                                        ? 'Light'
+                                        : 'System default',
+                                  ),
+                                  onTap: () =>
+                                      Navigator.of(sheetContext).pop(option),
+                                ),
+                              const SizedBox(height: 10),
+                            ],
+                          ),
+                        ),
+                      );
+                      if (selected != null) appThemeMode.value = selected;
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _SettingsChoiceCard(
+                  icon: Icons.menu_book_rounded,
+                  title: bn ? 'ইউজার ম্যানুয়াল' : 'User manual',
+                  value: bn
+                      ? 'FIM কীভাবে ব্যবহার করবেন'
+                      : 'Learn what FIM can do',
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => UserManualPage(isBangla: bn),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: country == null ? null : _save,
+                  icon: const Icon(Icons.check_rounded),
+                  label: Text(bn ? 'সংরক্ষণ করুন' : 'Save preferences'),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  bn
+                      ? 'আপনি নিজে পরিবর্তন না করা পর্যন্ত FIM এই country ও ভাষাই ব্যবহার করবে।'
+                      : 'FIM will keep using this country and language until you change them yourself.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurface
+                        .withValues(alpha: .62),
+                    fontSize: 12,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsChoiceCard extends StatelessWidget {
+  const _SettingsChoiceCard({
+    required this.icon,
+    required this.title,
+    required this.value,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String title;
+  final String value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) =>
+      _HelpActionCard(icon: icon, title: title, subtitle: value, onTap: onTap);
+}
+
+class _FimMenuDrawer extends StatelessWidget {
+  const _FimMenuDrawer({
+    required this.language,
+    required this.onGovernment,
+    required this.onTickets,
+    required this.onExperienceMap,
+    required this.onTools,
+    required this.onMoneyManager,
+    required this.onGames,
+    required this.onJobsGroups,
+    required this.onLearn,
+    required this.onHelp,
+    required this.onManual,
+    required this.onSettings,
+  });
+  final AppLanguage language;
+  final VoidCallback onGovernment;
+  final VoidCallback onTickets;
+  final VoidCallback onExperienceMap;
+  final VoidCallback onTools;
+  final VoidCallback onMoneyManager;
+  final VoidCallback onGames;
+  final VoidCallback onJobsGroups;
+  final VoidCallback onLearn;
+  final VoidCallback onHelp;
+  final VoidCallback onManual;
+  final VoidCallback onSettings;
+
+  String get _title => language == AppLanguage.bangla ? 'FIM মেনু' : 'FIM menu';
+  String get _subtitle => language == AppLanguage.bangla
+      ? 'Malaysia-তে আপনার দরকারি সব সেবা এক জায়গায়'
+      : 'Your Malaysia utility space, organized in one place';
+
+  void _run(BuildContext context, VoidCallback action) {
+    Navigator.of(context).pop();
+    action();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final items = <_FimMenuItem>[
+      _FimMenuItem(
+        title: language == AppLanguage.bangla
+            ? 'সরকারি চেক'
+            : 'Government checks',
+        subtitle: 'Visa · FOMEMA · EPF',
+        icon: Icons.verified_outlined,
+        color: const Color(0xFF2C5AA0),
+        action: onGovernment,
+      ),
+      _FimMenuItem(
+        title: language == AppLanguage.bangla
+            ? 'টিকিট ও ইভেন্ট'
+            : 'Tickets & events',
+        subtitle: 'Movies · attractions · KL events',
+        icon: Icons.confirmation_number_outlined,
+        color: const Color(0xFFB74B3C),
+        action: onTickets,
+      ),
+      _FimMenuItem(
+        title: language == AppLanguage.bangla
+            ? 'অভিজ্ঞতার মানচিত্র'
+            : 'Experience map',
+        subtitle: 'Expat places, stays and warnings',
+        icon: Icons.map_outlined,
+        color: const Color(0xFF277A5D),
+        action: onExperienceMap,
+      ),
+      _FimMenuItem(
+        title: language == AppLanguage.bangla ? 'শেখা' : 'Learn',
+        subtitle: 'Malay phrases and words',
+        icon: Icons.menu_book_outlined,
+        color: const Color(0xFF8A6E2F),
+        action: onLearn,
+      ),
+      _FimMenuItem(
+        title: language == AppLanguage.bangla
+            ? 'সহায়তা ও তথ্য'
+            : 'Help & info',
+        subtitle: 'Guides, assistant and emergency help',
+        icon: Icons.support_agent_outlined,
+        color: const Color(0xFF7B4B9B),
+        action: onHelp,
+      ),
+      _FimMenuItem(
+        title: language == AppLanguage.bangla
+            ? 'ইউজার ম্যানুয়াল'
+            : 'User manual',
+        subtitle: 'Learn how to use FIM',
+        icon: Icons.play_circle_outline_rounded,
+        color: const Color(0xFF365E9D),
+        action: onManual,
+      ),
+      _FimMenuItem(
+        title: language == AppLanguage.bangla ? 'ডেইলি টুলস' : 'Daily tools',
+        subtitle: 'Translate · QR · rates · trips',
+        icon: Icons.build_circle_outlined,
+        color: const Color(0xFF365E9D),
+        action: onTools,
+      ),
+      _FimMenuItem(
+        title: language == AppLanguage.bangla
+            ? 'মানি ম্যানেজার'
+            : 'Money Manager',
+        subtitle: language == AppLanguage.bangla
+            ? 'আয় · খরচ · বাজেট · মাসিক সারাংশ'
+            : 'Income · expenses · budget · monthly summary',
+        icon: Icons.account_balance_wallet_outlined,
+        color: const Color(0xFF4E9F78),
+        action: onMoneyManager,
+      ),
+      _FimMenuItem(
+        title: language == AppLanguage.bangla ? 'গেমস' : 'Games',
+        subtitle: language == AppLanguage.bangla
+            ? 'শীঘ্রই আসছে'
+            : 'Coming soon',
+        icon: Icons.sports_esports_outlined,
+        color: const Color(0xFF8A4C99),
+        action: onGames,
+      ),
+      _FimMenuItem(
+        title: language == AppLanguage.bangla
+            ? 'FIM Jobs ও Groups'
+            : 'FIM Jobs & Groups',
+        subtitle: language == AppLanguage.bangla
+            ? 'চাকরি, trusted groups ও official links'
+            : 'Jobs, trusted groups and official links',
+        icon: Icons.work_history_outlined,
+        color: const Color(0xFF1B5E20),
+        action: onJobsGroups,
+      ),
+    ];
+    return Drawer(
+      width: MediaQuery.sizeOf(context).width * .88,
+      child: SafeArea(
+        child: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [AppPalette.flagNavy, Color(0xFF124B9B)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+              child: Row(
+                children: [
+                  ClipOval(
+                    child: Image.asset(
+                      _workerLogoAsset,
+                      width: 48,
+                      height: 48,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const Icon(
+                        Icons.public,
+                        color: Colors.white,
+                        size: 42,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _title,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 23,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _subtitle,
+                          style: const TextStyle(
+                            color: Color(0xFFD7E5FF),
+                            fontSize: 11.5,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(14, 16, 14, 24),
+                children: [
+                  Text(
+                    language == AppLanguage.bangla
+                        ? 'আপনার শর্টকাট'
+                        : 'Your shortcuts',
+                    style: TextStyle(
+                      color: scheme.onSurface,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: items.length,
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          crossAxisSpacing: 10,
+                          mainAxisSpacing: 10,
+                          childAspectRatio: 1.28,
+                        ),
+                    itemBuilder: (context, index) {
+                      final item = items[index];
+                      return _FimMenuCard(
+                        item: item,
+                        onTap: () => _run(context, item.action),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 18),
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.settings_outlined),
+                      title: Text(
+                        language == AppLanguage.bangla
+                            ? 'সেটিংস ও প্রাইভেসি'
+                            : 'Settings & privacy',
+                      ),
+                      subtitle: Text(
+                        language == AppLanguage.bangla
+                            ? 'দেশ, ভাষা, theme ও নিরাপত্তা'
+                            : 'Country, language, theme and safety',
+                      ),
+                      onTap: () => _run(context, onSettings),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FimMenuItem {
+  const _FimMenuItem({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.color,
+    required this.action,
+  });
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color color;
+  final VoidCallback action;
+}
+
+class _FimMenuCard extends StatelessWidget {
+  const _FimMenuCard({required this.item, required this.onTap});
+  final _FimMenuItem item;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: EdgeInsets.zero,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(24),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(11, 10, 11, 9),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(item.icon, color: item.color, size: 27),
+            const SizedBox(height: 5),
+            Text(
+              item.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              item.subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: .62),
+                fontSize: 9.2,
+                height: 1.15,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _V218ServiceCard extends StatelessWidget {
+  const _V218ServiceCard({
+    required this.title,
+    required this.onTap,
+    this.logoAsset,
+    this.icon,
+    this.color = AppPalette.flagNavy,
+  });
+
+  final String title;
+  final VoidCallback onTap;
+  final String? logoAsset;
+  final IconData? icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      elevation: 1.5,
+      shadowColor: const Color(0x22001055),
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(7, 12, 7, 10),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+              width: 88,
+              height: 62,
+              padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF6F7FA),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFDCE0E7)),
+                ),
+                child: logoAsset != null
+                    ? Image.asset(
+                        logoAsset!,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => Icon(
+                          icon ?? Icons.public_rounded,
+                          color: color,
+                          size: 37,
+                        ),
+                      )
+                    : Icon(
+                        icon ?? Icons.public_rounded,
+                        color: color,
+                        size: 37,
+                      ),
+              ),
+              const SizedBox(height: 9),
+              Text(
+                title,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppPalette.flagNavy,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w900,
+                  height: 1.1,
+                ),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+String _serviceCardTitle(ServiceItem service, bool bangla) {
+  if (bangla) {
+    switch (service.id) {
+      case ServiceId.visa:
+        return 'ভিসা স্ট্যাটাস';
+      case ServiceId.fomema:
+        return 'FOMEMA চেক';
+      case ServiceId.student:
+        return 'EMGS';
+      case ServiceId.epf:
+        return 'EPF / KWSP';
+      case ServiceId.cidb:
+        return 'CIDB CIMS';
+      case ServiceId.fwcms:
+        return 'FWCMS';
+    }
+  }
+  switch (service.id) {
+    case ServiceId.visa:
+      return 'Visa status';
+    case ServiceId.fomema:
+      return 'FOMEMA check';
+    case ServiceId.student:
+      return 'EMGS';
+    case ServiceId.epf:
+      return 'EPF / KWSP';
+    case ServiceId.cidb:
+      return 'CIDB CIMS';
+    case ServiceId.fwcms:
+      return 'FWCMS';
+  }
+}
+
+class _WeatherClock extends StatefulWidget {
+  const _WeatherClock({required this.country, required this.isBangla});
+
+  final CountryOption? country;
+  final bool isBangla;
+
+  @override
+  State<_WeatherClock> createState() => _WeatherClockState();
+}
+
+class _WeatherClockState extends State<_WeatherClock> {
+  late DateTime _now = DateTime.now();
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() => _now = DateTime.now());
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final country = widget.country;
+    final selectedTime = _selectedCountryTime(country);
+    final deviceLabel = widget.isBangla ? 'আপনার local time' : 'Your local time';
+    final selectedLabel = country == null
+        ? ''
+        : widget.isBangla
+        ? '${country.name} time'
+        : '${country.name} time';
+    final selectedValue = _formatClock(selectedTime);
+    final localValue = _formatClock(_now);
+    final isSameTime = selectedValue == localValue;
+    return Wrap(
+      spacing: 12,
+      runSpacing: 2,
+      children: [
+        Text(
+          '$deviceLabel: $localValue',
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.88),
+            fontSize: 10.5,
+          ),
+        ),
+        if (!isSameTime)
+          Text(
+            '$selectedLabel: $selectedValue',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.68),
+              fontSize: 10.5,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _FimWeatherHero extends StatelessWidget {
+  const _FimWeatherHero({required this.isBangla, required this.onRefresh});
+
+  final bool isBangla;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = (String en, String bn) => isBangla ? bn : en;
+    return ValueListenableBuilder<CivicWeatherReport?>(
+      valueListenable: appWeatherReport,
+      builder: (context, report, _) {
+        final hasWeather = report != null;
+        final temperature = hasWeather
+            ? '${report.temperatureC.toStringAsFixed(1)}°C'
+            : '--°C';
+        final description = hasWeather
+            ? _weatherConditionLabel(report.weatherCode, isBangla)
+            : label('Tap to enable location and fetch live weather', 'লাইভ আবহাওয়া দেখতে ট্যাপ করুন');
+        return Card(
+          clipBehavior: Clip.antiAlias,
+          margin: EdgeInsets.zero,
+          child: InkWell(
+            onTap: onRefresh,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Color(0xFF10294A), Color(0xFF176B7A)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+              child: Row(
+                children: [
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0.92, end: 1.0),
+                    duration: const Duration(milliseconds: 900),
+                    curve: Curves.easeOutBack,
+                    builder: (context, scale, child) => Transform.scale(
+                      scale: scale,
+                      child: child,
+                    ),
+                    child: Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.14),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        hasWeather
+                            ? _weatherIcon(appWeather.value)
+                            : Icons.cloud_queue_rounded,
+                        color: const Color(0xFFFFD76A),
+                        size: 35,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 15),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          label('Live weather near you', 'আপনার কাছের লাইভ আবহাওয়া'),
+                          style: const TextStyle(
+                            color: Color(0xFFB9E7F0),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.0,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          temperature,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 27,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        Text(
+                          description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFFE3F5F4),
+                            fontSize: 12,
+                            height: 1.35,
+                          ),
+                        ),
+                        if (report != null)
+                          Text(
+                            'Open-Meteo · ${_formatWeatherTime(report.updatedAt)}',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.62),
+                              fontSize: 10,
+                            ),
+                          ),
+                        const SizedBox(height: 3),
+                        ValueListenableBuilder<CountryOption?>(
+                          valueListenable: activeWorkerCountry,
+                          builder: (context, country, _) => _WeatherClock(
+                            country: country,
+                            isBangla: isBangla,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.refresh_rounded,
+                    color: Colors.white.withValues(alpha: 0.82),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -3181,6 +5344,20 @@ class _WorkerDashboardTab extends StatelessWidget {
     required this.onTool,
     required this.onOpenCountryHub,
     required this.onOpenTicketPortal,
+    required this.onOpenServices,
+    required this.onOpenExperienceMap,
+    required this.onOpenTools,
+    required this.onOpenMoneyManager,
+    required this.onOpenPrayerTimes,
+    required this.onOpenWeather,
+    required this.showPrayerTimes,
+    required this.onOpenNews,
+    required this.onOpenHadith,
+    required this.showHadith,
+    required this.onOpenLearn,
+    required this.onOpenHelp,
+    required this.onOpenManual,
+    required this.onOpenGames,
   });
 
   final AppLanguage language;
@@ -3190,127 +5367,139 @@ class _WorkerDashboardTab extends StatelessWidget {
   final ValueChanged<ToolId> onTool;
   final VoidCallback onOpenCountryHub;
   final VoidCallback onOpenTicketPortal;
+  final VoidCallback onOpenServices;
+  final VoidCallback onOpenExperienceMap;
+  final VoidCallback onOpenTools;
+  final VoidCallback onOpenMoneyManager;
+  final VoidCallback onOpenPrayerTimes;
+  final VoidCallback onOpenWeather;
+  final bool showPrayerTimes;
+  final VoidCallback onOpenNews;
+  final VoidCallback onOpenHadith;
+  final bool showHadith;
+  final VoidCallback onOpenLearn;
+  final VoidCallback onOpenHelp;
+  final VoidCallback onOpenManual;
+  final VoidCallback onOpenGames;
 
   @override
   Widget build(BuildContext context) {
-    final actions = <_UtilityAction>[
+    final bn = language == AppLanguage.bangla;
+    final label = (String en, String bnText) => bn ? bnText : en;
+    final cards = <Widget>[
       for (final service in services)
-        _UtilityAction(
-          label: serviceTitle(service.id),
-          icon: service.icon,
-          officialLogoAsset: service.logoAsset,
+        _V218ServiceCard(
+          title: _serviceCardTitle(service, bn),
+          logoAsset: service.logoAsset,
+          color: service.color,
           onTap: () => onService(service),
         ),
-      _UtilityAction(
-        label: language == AppLanguage.bangla
-            ? 'সোনার রেফারেন্স রেট'
-            : 'Gold price',
+      _V218ServiceCard(
+        title: label('Gold reference', 'সোনার রেফারেন্স রেট'),
         icon: Icons.workspace_premium_outlined,
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => CountryGoldReferencePage(language: language),
-          ),
-        ),
+        color: AppPalette.flagNavy,
+        onTap: onOpenCountryHub,
       ),
-      _UtilityAction(
-        label: language == AppLanguage.bangla
-            ? 'সিনেমা টিকিট'
-            : 'Movie tickets',
-        icon: Icons.local_movies_outlined,
-        officialLogoAsset: 'assets/images/official-portals/gsc.png',
+      _V218ServiceCard(
+        title: label('Cinema tickets', 'সিনেমা টিকিট'),
+        logoAsset: 'assets/images/official-portals/gsc.png',
+        color: AppPalette.hibiscus,
         onTap: onOpenTicketPortal,
       ),
-      _UtilityAction(
-        label: language == AppLanguage.bangla
-            ? 'আকর্ষণের টিকিট'
-            : 'Attraction tickets',
-        icon: Icons.attractions_outlined,
-        officialLogoAsset: 'assets/images/official-portals/klook.ico',
+      _V218ServiceCard(
+        title: label('Attraction tickets', 'আকর্ষণের টিকিট'),
+        logoAsset: 'assets/images/official-portals/klook.ico',
+        color: AppPalette.flagRed,
         onTap: onOpenTicketPortal,
       ),
-      _UtilityAction(
-        label: language == AppLanguage.bangla
-            ? 'বর্তমান ইভেন্ট'
-            : 'Current events',
-        icon: Icons.event_available_outlined,
-        officialLogoAsset: 'assets/images/official-portals/dbkl.png',
+      _V218ServiceCard(
+        title: label('Malaysia events', 'মালয়েশিয়ার ইভেন্ট'),
+        logoAsset: 'assets/images/official-portals/eventbrite.png',
+        color: AppPalette.flagNavy,
         onTap: onOpenTicketPortal,
       ),
-      _UtilityAction(
-        label: language == AppLanguage.bangla
-            ? 'ছুটির ক্যালেন্ডার'
-            : 'Public holidays',
-        icon: Icons.calendar_month_outlined,
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => HolidayCalendarPage(language: language),
-          ),
-        ),
-      ),
-      _UtilityAction(
-        label: language == AppLanguage.bangla ? 'অনুবাদ' : 'Translate',
+      _V218ServiceCard(
+        title: label('Translate', 'অনুবাদ'),
         icon: Icons.translate_rounded,
+        color: const Color(0xFF1A73E8),
         onTap: () => onTool(ToolId.translate),
       ),
-      _UtilityAction(
-        label: _exchangeTitleFor(language),
-        icon: Icons.currency_exchange_rounded,
-        onTap: () => onTool(ToolId.exchangeRates),
+      _V218ServiceCard(
+        title: label('Official updates', 'সরকারি আপডেট'),
+        icon: Icons.campaign_outlined,
+        color: AppPalette.flagRed,
+        onTap: onOpenNews,
       ),
-      _UtilityAction(
-        label: language == AppLanguage.bangla ? 'QR স্ক্যানার' : 'QR scanner',
+      if (showHadith)
+        _V218ServiceCard(
+          title: label('Hadith portal', 'হাদিস পোর্টাল'),
+          icon: Icons.menu_book_rounded,
+          color: const Color(0xFF2D8A72),
+          onTap: onOpenHadith,
+        ),
+      if (showPrayerTimes)
+        _V218ServiceCard(
+          title: label('Prayer times', 'নামাজের সময়'),
+          icon: Icons.mosque_outlined,
+          color: const Color(0xFF2D8A72),
+          onTap: onOpenPrayerTimes,
+        ),
+      _V218ServiceCard(
+        title: label('QR scanner', 'QR স্ক্যানার'),
         icon: Icons.qr_code_scanner_rounded,
+        color: const Color(0xFF5E35B1),
         onTap: () => onTool(ToolId.qrScanner),
       ),
-      _UtilityAction(
-        label: 'iLovePDF',
+      _V218ServiceCard(
+        title: label('iLovePDF', 'iLovePDF'),
         icon: Icons.picture_as_pdf_outlined,
+        color: AppPalette.flagRed,
         onTap: () => onTool(ToolId.fileConverter),
       ),
-      _UtilityAction(
-        label: language == AppLanguage.bangla
-            ? 'ভ্রমণ ও ফ্লাইট'
-            : 'Trips & flights',
-        icon: Icons.flight_takeoff_rounded,
+      _V218ServiceCard(
+        title: label('Travel', 'ভ্রমণ'),
+        logoAsset: 'assets/images/official-portals/traveloka.png',
+        color: AppPalette.flagNavy,
         onTap: () => onTool(ToolId.trips),
+      ),
+      _V218ServiceCard(
+        title: label('Money manager', 'মানি ম্যানেজার'),
+        icon: Icons.account_balance_wallet_outlined,
+        color: const Color(0xFF2D8A72),
+        onTap: onOpenMoneyManager,
       ),
     ];
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 28),
       children: [
         CivicHeroPanel(
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Container(
-                width: 54,
-                height: 54,
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.18),
-                  ),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(18),
+                child: Image.asset(
+                  _workerLogoAsset,
+                  width: 58,
+                  height: 58,
+                  fit: BoxFit.cover,
                 ),
-                child: Image.asset(_workerLogoAsset, fit: BoxFit.cover),
               ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const _HeroStatusPill(label: 'WORKER DASHBOARD'),
-                    const SizedBox(height: 10),
+                    const _HeroStatusPill(label: 'FIM Weather & Services'),
+                    const SizedBox(height: 9),
                     Text(
                       copy.servicePageTitle,
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 21,
                         fontWeight: FontWeight.w900,
-                        height: 1.08,
                       ),
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 4),
                     Text(
                       copy.servicePageSubtitle,
                       maxLines: 2,
@@ -3327,45 +5516,540 @@ class _WorkerDashboardTab extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
         _VerifiedAlertStrip(
           label: '${copy.officialService} · 999',
           onTap: onOpenCountryHub,
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
         CivicSectionLabel(
-          label: copy.officialService,
-          trailing: _CountPill(label: '${actions.length} SERVICES'),
+          label: bn
+              ? 'সরকারি মালয়েশিয়ান সেবা'
+              : 'Official Malaysian services',
+          trailing: _CountPill(label: '${cards.length} SERVICES'),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
+        _FimWeatherHero(
+          isBangla: bn,
+          onRefresh: onOpenWeather,
+        ),
+        const SizedBox(height: 10),
         GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          itemCount: actions.length,
+          itemCount: cards.length,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 3,
-            childAspectRatio: 0.92,
+            childAspectRatio: .82,
             mainAxisSpacing: 10,
             crossAxisSpacing: 10,
           ),
-          itemBuilder: (context, index) =>
-              _UtilityActionTile(action: actions[index]),
+          itemBuilder: (context, index) => cards[index],
         ),
-        const SizedBox(height: 24),
-        if (language != AppLanguage.english) ...[
-          _UtilityListTile(
-            icon: Icons.public_rounded,
-            title: language == AppLanguage.bangla
-                ? 'বাংলা সহায়তা কেন্দ্র'
-                : _countryHubProfileFor(language).hubTitle,
-            subtitle: language == AppLanguage.bangla
-                ? 'শেখা, সহায়তা, সোনার রেফারেন্স ও সরকারি তথ্য'
-                : _countryHubProfileFor(language).hubSubtitle,
-            onTap: onOpenCountryHub,
-          ),
-          const SizedBox(height: 12),
-        ],
       ],
+    );
+  }
+}
+
+class UnifiedTicketsPage extends StatelessWidget {
+  const UnifiedTicketsPage({super.key, required this.language});
+  final AppLanguage language;
+
+  @override
+  Widget build(BuildContext context) {
+    final bn = language == AppLanguage.bangla;
+    return Directionality(
+      textDirection: appCopies[language]!.direction,
+      child: Scaffold(
+        appBar: _AppBar(title: bn ? 'টিকিট ও ইভেন্ট' : 'Tickets & events'),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+          children: [
+            CivicHeroPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.confirmation_number_rounded,
+                    color: Colors.white,
+                    size: 34,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    bn ? 'সব টিকিট এক জায়গায়' : 'All tickets in one place',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 23,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    bn
+                        ? 'সিনেমা, ইভেন্ট এবং বাস, বিমান, ফেরি ও ট্রেনের ticket category এখানেই।'
+                        : 'Movies, events, bus, plane, ferry, and train ticket options are grouped here.',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: .76),
+                      height: 1.45,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            _HelpActionCard(
+              icon: Icons.local_activity_outlined,
+              title: bn
+                  ? 'সিনেমা, আকর্ষণ ও ইভেন্ট'
+                  : 'Movies, attractions & events',
+              subtitle: bn
+                  ? 'GSC · TGV · Ticket2U · Klook · DBKL'
+                  : 'GSC · TGV · Ticket2U · Klook · DBKL',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => MalaysiaTicketPortalPage(isBangla: bn),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            _HelpActionCard(
+              icon: Icons.flight_takeoff_rounded,
+              title: bn ? 'ভ্রমণ টিকিট' : 'Travel tickets',
+              subtitle: bn
+                  ? 'বাস · বিমান · ফেরি · ট্রেন'
+                  : 'Bus · plane · ferry · train',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => TripsPage(language: language),
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              bn
+                  ? 'FIM নিজে ticket বিক্রি বা payment process করে না। বুক করার আগে operator, fare ও terms যাচাই করুন।'
+                  : 'FIM does not sell tickets or process payments. Verify the operator, fare, and terms before booking.',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: .64),
+                fontSize: 11.5,
+                height: 1.45,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class GamesPage extends StatelessWidget {
+  const GamesPage({super.key, required this.language});
+
+  final AppLanguage language;
+
+  @override
+  Widget build(BuildContext context) {
+    final bn = language == AppLanguage.bangla;
+    return Directionality(
+      textDirection: appCopies[language]!.direction,
+      child: Scaffold(
+        appBar: _AppBar(title: bn ? 'গেমস' : 'Games'),
+        body: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+          children: [
+            CivicHeroPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.sports_esports_rounded,
+                    color: Colors.white,
+                    size: 34,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    bn
+                        ? 'ছোট বিরতি, instant play'
+                        : 'A quick break, instant play',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 23,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    bn
+                        ? 'এই mini-games offline-এও চলবে। FIM free রাখার জন্য ভবিষ্যতে সীমিত, consent-based ads ব্যবহার করা হবে।'
+                        : 'These mini-games work offline. Limited, consent-based ads may support keeping FIM free.',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: .76),
+                      height: 1.45,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            _HelpActionCard(
+              icon: Icons.touch_app_rounded,
+              title: bn ? 'Quick Tap' : 'Quick Tap',
+              subtitle: bn
+                  ? '১০ সেকেন্ডে যত বেশি tap সম্ভব'
+                  : 'Tap as many times as you can in 10 seconds',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => QuickTapGamePage(language: language),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            _HelpActionCard(
+              icon: Icons.grid_3x3_rounded,
+              title: bn ? 'Memory Match' : 'Memory Match',
+              subtitle: bn
+                  ? 'একই symbol-এর জোড়া মিলান'
+                  : 'Match the same symbols',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => MemoryMatchGamePage(language: language),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            _HelpActionCard(
+              icon: Icons.view_module_rounded,
+              title: bn ? 'Block Blast' : 'Block Blast',
+              subtitle: bn
+                  ? 'লাইন পূর্ণ করে clear করুন'
+                  : 'Fill rows and columns to clear them',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => BlockBlastGamePage(language: language),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class BlockBlastGamePage extends StatefulWidget {
+  const BlockBlastGamePage({super.key, required this.language});
+  final AppLanguage language;
+  @override
+  State<BlockBlastGamePage> createState() => _BlockBlastGamePageState();
+}
+
+class _BlockBlastGamePageState extends State<BlockBlastGamePage> {
+  static const _size = 8;
+  final Set<int> _filled = <int>{};
+  int _score = 0;
+
+  void _tap(int index) {
+    if (_filled.contains(index)) return;
+    final next = {..._filled, index};
+    var cleared = 0;
+    for (var row = 0; row < _size; row++) {
+      if (List.generate(
+        _size,
+        (column) => row * _size + column,
+      ).every(next.contains)) {
+        next.removeWhere((cell) => cell ~/ _size == row);
+        cleared++;
+      }
+    }
+    for (var column = 0; column < _size; column++) {
+      if (List.generate(
+        _size,
+        (row) => row * _size + column,
+      ).every(next.contains)) {
+        next.removeWhere((cell) => cell % _size == column);
+        cleared++;
+      }
+    }
+    setState(() {
+      _filled
+        ..clear()
+        ..addAll(next);
+      _score += cleared * 100 + 1;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bn = widget.language == AppLanguage.bangla;
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: _AppBar(title: bn ? 'ব্লক ব্লাস্ট' : 'Block Blast'),
+      body: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  bn ? 'স্কোর' : 'Score',
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+                Text(
+                  '$_score',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                    color: scheme.primary,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () => setState(() {
+                    _filled.clear();
+                    _score = 0;
+                  }),
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: Text(bn ? 'নতুন' : 'Reset'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            AspectRatio(
+              aspectRatio: 1,
+              child: GridView.builder(
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: _size,
+                  crossAxisSpacing: 5,
+                  mainAxisSpacing: 5,
+                ),
+                itemCount: _size * _size,
+                itemBuilder: (_, index) => InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => _tap(index),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    decoration: BoxDecoration(
+                      color: _filled.contains(index)
+                          ? scheme.primary
+                          : scheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              bn
+                  ? 'ঘরগুলো পূর্ণ করুন, পুরো লাইন clear হবে।'
+                  : 'Fill a complete row or column to clear it.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class QuickTapGamePage extends StatefulWidget {
+  const QuickTapGamePage({super.key, required this.language});
+  final AppLanguage language;
+  @override
+  State<QuickTapGamePage> createState() => _QuickTapGamePageState();
+}
+
+class _QuickTapGamePageState extends State<QuickTapGamePage> {
+  Timer? _timer;
+  int _score = 0;
+  int _seconds = 10;
+  bool _running = false;
+
+  void _start() {
+    _timer?.cancel();
+    setState(() {
+      _score = 0;
+      _seconds = 10;
+      _running = true;
+    });
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) return;
+      if (_seconds <= 1) {
+        timer.cancel();
+        setState(() {
+          _seconds = 0;
+          _running = false;
+        });
+      } else {
+        setState(() => _seconds--);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bn = widget.language == AppLanguage.bangla;
+    return Scaffold(
+      appBar: _AppBar(title: 'Quick Tap'),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                '${bn ? 'সময়' : 'Time'}: $_seconds  ·  ${bn ? 'স্কোর' : 'Score'}: $_score',
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 26),
+              GestureDetector(
+                onTap: _running ? () => setState(() => _score++) : null,
+                child: Container(
+                  width: 190,
+                  height: 190,
+                  decoration: BoxDecoration(
+                    color: AppPalette.flagYellow,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppPalette.flagYellow.withValues(alpha: .32),
+                        blurRadius: 30,
+                        spreadRadius: 6,
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    _running
+                        ? Icons.touch_app_rounded
+                        : Icons.play_arrow_rounded,
+                    size: 72,
+                    color: AppPalette.flagNavy,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 28),
+              FilledButton.icon(
+                onPressed: _start,
+                icon: const Icon(Icons.refresh_rounded),
+                label: Text(
+                  _running
+                      ? (bn ? 'আবার শুরু' : 'Restart')
+                      : (bn ? 'শুরু করুন' : 'Start'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class MemoryMatchGamePage extends StatefulWidget {
+  const MemoryMatchGamePage({super.key, required this.language});
+  final AppLanguage language;
+  @override
+  State<MemoryMatchGamePage> createState() => _MemoryMatchGamePageState();
+}
+
+class _MemoryMatchGamePageState extends State<MemoryMatchGamePage> {
+  final _symbols = <String>['★', '★', '☀', '☀', '♥', '♥', '◆', '◆'];
+  final _open = <int>[];
+  final _matched = <int>{};
+  int _moves = 0;
+
+  void _tap(int index) {
+    if (_open.length == 2 || _open.contains(index) || _matched.contains(index))
+      return;
+    setState(() => _open.add(index));
+    if (_open.length != 2) return;
+    _moves++;
+    final first = _open[0];
+    final second = _open[1];
+    if (_symbols[first] == _symbols[second]) {
+      setState(() {
+        _matched.addAll(_open);
+        _open.clear();
+      });
+    } else {
+      Future.delayed(const Duration(milliseconds: 650), () {
+        if (mounted) setState(_open.clear);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bn = widget.language == AppLanguage.bangla;
+    return Scaffold(
+      appBar: _AppBar(title: bn ? 'Memory Match' : 'Memory Match'),
+      body: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          children: [
+            Text(
+              '${bn ? 'চাল' : 'Moves'}: $_moves',
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 20),
+            GridView.builder(
+              shrinkWrap: true,
+              itemCount: _symbols.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 4,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+              ),
+              itemBuilder: (_, index) {
+                final visible =
+                    _open.contains(index) || _matched.contains(index);
+                return InkWell(
+                  onTap: () => _tap(index),
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: visible
+                          ? AppPalette.flagYellow
+                          : AppPalette.flagNavy,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      visible ? _symbols[index] : '?',
+                      style: TextStyle(
+                        fontSize: 28,
+                        color: visible ? AppPalette.flagNavy : Colors.white,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 24),
+            OutlinedButton.icon(
+              onPressed: () => setState(() {
+                _open.clear();
+                _matched.clear();
+                _moves = 0;
+              }),
+              icon: const Icon(Icons.refresh_rounded),
+              label: Text(bn ? 'আবার খেলুন' : 'New game'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -4519,11 +7203,80 @@ class ServiceHomePage extends StatelessWidget {
   }
 }
 
+IconData _weatherIcon(CivicWeather weather) => switch (weather) {
+  CivicWeather.clear => Icons.wb_sunny_outlined,
+  CivicWeather.hot => Icons.wb_sunny_rounded,
+  CivicWeather.rain => Icons.grain_rounded,
+  CivicWeather.storm => Icons.thunderstorm_outlined,
+};
+
+String _weatherLabel(CivicWeather weather) => switch (weather) {
+  CivicWeather.clear => 'Clear weather · tap to refresh',
+  CivicWeather.hot => 'Hot weather · tap to refresh',
+  CivicWeather.rain => 'Rainy weather · tap to refresh',
+  CivicWeather.storm => 'Storm warning · tap to refresh',
+};
+
+Future<void> _showWeatherReport(BuildContext context) async {
+  await _refreshCivicWeather();
+  if (!context.mounted) return;
+  final report = appWeatherReport.value;
+  if (report == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Live weather is unavailable right now.')),
+    );
+    return;
+  }
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Current weather'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${report.temperatureC.toStringAsFixed(1)}°C',
+            style: Theme.of(dialogContext).textTheme.displaySmall?.copyWith(
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(_weatherLabel(appWeather.value)),
+          const SizedBox(height: 8),
+          Text(
+            'Updated ${report.updatedAt.toLocal().toString().substring(0, 16)}',
+            style: Theme.of(dialogContext).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          const Text('Source: Open-Meteo using your device location.'),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
+}
+
 class _AppBar extends StatelessWidget implements PreferredSizeWidget {
-  const _AppBar({required this.title, this.leading, this.onOpenManual});
+  const _AppBar({
+    required this.title,
+    this.leading,
+    this.onOpenManual,
+    this.onOpenMenu,
+    this.onOpenLanguages,
+    this.showWeather = false,
+  });
   final String title;
   final Widget? leading;
   final VoidCallback? onOpenManual;
+  final VoidCallback? onOpenMenu;
+  final VoidCallback? onOpenLanguages;
+  final bool showWeather;
 
   @override
   Size get preferredSize => const Size.fromHeight(74);
@@ -4533,7 +7286,13 @@ class _AppBar extends StatelessWidget implements PreferredSizeWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final foreground = Theme.of(context).colorScheme.onSurface;
     return AppBar(
-      leading: leading,
+      leading: onOpenMenu != null
+          ? IconButton(
+              tooltip: 'Open FIM menu',
+              onPressed: onOpenMenu,
+              icon: Icon(Icons.menu_rounded, color: foreground),
+            )
+          : leading,
       titleSpacing: 12,
       title: Row(
         children: [
@@ -4573,51 +7332,17 @@ class _AppBar extends StatelessWidget implements PreferredSizeWidget {
         ],
       ),
       actions: [
-        if (onOpenManual != null)
-          IconButton(
-            tooltip: 'User manual video',
-            onPressed: onOpenManual,
-            icon: Icon(Icons.menu_book_rounded, color: foreground),
-          ),
-        ValueListenableBuilder<ThemeMode>(
-          valueListenable: appThemeMode,
-          builder: (context, mode, _) => PopupMenuButton<ThemeMode>(
-            tooltip: 'Appearance',
-            icon: Icon(
-              mode == ThemeMode.dark
-                  ? Icons.dark_mode_rounded
-                  : mode == ThemeMode.light
-                  ? Icons.light_mode_rounded
-                  : Icons.brightness_auto_rounded,
-              color: foreground,
+        if (showWeather)
+          ValueListenableBuilder<CivicWeather>(
+            valueListenable: appWeather,
+            builder: (context, weather, _) => IconButton(
+              tooltip: _weatherLabel(weather),
+              onPressed: () => _showWeatherReport(context),
+              icon: Icon(_weatherIcon(weather), color: foreground),
             ),
-            onSelected: (value) => appThemeMode.value = value,
-            itemBuilder: (context) => const [
-              PopupMenuItem(
-                value: ThemeMode.system,
-                child: ListTile(
-                  leading: Icon(Icons.brightness_auto_rounded),
-                  title: Text('System default'),
-                ),
-              ),
-              PopupMenuItem(
-                value: ThemeMode.light,
-                child: ListTile(
-                  leading: Icon(Icons.light_mode_rounded),
-                  title: Text('Light mode'),
-                ),
-              ),
-              PopupMenuItem(
-                value: ThemeMode.dark,
-                child: ListTile(
-                  leading: Icon(Icons.dark_mode_rounded),
-                  title: Text('Dark mode'),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 4),
+          )
+        else
+          const SizedBox(width: 4),
       ],
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(5),
@@ -6031,7 +8756,7 @@ class _CreatorCreditPanel extends StatelessWidget {
                         Text(
                           isBangla
                               ? 'ফ্রি ব্যবহার, তথ্যের গোপনীয়তা ও কমিউনিটি নিরাপত্তার তথ্য দেখুন'
-                              : 'Read about free use, data privacy, and Community safety',
+                              : 'Read about free use, data privacy, and account safety',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -6591,20 +9316,168 @@ class CreatorProfilePage extends StatelessWidget {
             Text(
               _creatorDisplayNameFor(copy),
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                color: const Color(0xFF163A38),
+                color: Theme.of(context).colorScheme.onSurface,
                 fontWeight: FontWeight.w800,
               ),
             ),
             const SizedBox(height: 4),
-            const Text(
+            Text(
               '@bk4ivv · Kuala Lumpur, Malaysia',
               style: TextStyle(
-                color: Color(0xFF57716B),
+                color: Theme.of(context).colorScheme.onSurface.withValues(
+                  alpha: 0.72,
+                ),
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF010066), Color(0xFF173F88)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.business_rounded, color: Colors.white, size: 28),
+                      SizedBox(width: 10),
+                      Text(
+                        'IBEDGE',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    copy.languageName == 'বাংলা'
+                        ? 'FIM-এর অফিসিয়াল brand ও credit'
+                        : 'Official brand and credit for FIM',
+                    style: const TextStyle(
+                      color: Color(0xFFD8E8FF),
+                      fontSize: 12.5,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            _ContactButton(
+              icon: Icons.language_rounded,
+              title: 'IBEDGE website',
+              subtitle: 'ibedge.blogspot.com',
+              onPressed: () => _launch(
+                context,
+                Uri.parse('https://ibedge.blogspot.com'),
+              ),
+            ),
+            const SizedBox(height: 10),
+            _ContactButton(
+              icon: Icons.facebook_rounded,
+              title: 'IBEDGE Facebook',
+              subtitle: 'facebook.com/ibedge2u',
+              onPressed: () => _launch(
+                context,
+                Uri.parse('https://www.facebook.com/ibedge2u'),
+              ),
+            ),
+            const SizedBox(height: 10),
+            _ContactButton(
+              icon: Icons.camera_alt_outlined,
+              title: 'IBEDGE Instagram',
+              subtitle: 'instagram.com/ibedge2u',
+              onPressed: () => _launch(
+                context,
+                Uri.parse('https://www.instagram.com/ibedge2u'),
+              ),
+            ),
+            const SizedBox(height: 10),
+            _ContactButton(
+              icon: Icons.code_rounded,
+              title: 'IBEDGE GitHub',
+              subtitle: 'github.com/IBEDGE',
+              onPressed: () => _launch(
+                context,
+                Uri.parse('https://github.com/IBEDGE'),
+              ),
+            ),
+            const SizedBox(height: 10),
+            _ContactButton(
+              icon: Icons.music_note_rounded,
+              title: 'IBEDGE TikTok',
+              subtitle: 'tiktok.com/@ibedge2u',
+              onPressed: () => _launch(
+                context,
+                Uri.parse('https://www.tiktok.com/@ibedge2u'),
+              ),
+            ),
+            const SizedBox(height: 10),
+            _ContactButton(
+              icon: Icons.business_center_outlined,
+              title: 'IBEDGE LinkedIn',
+              subtitle: 'linkedin.com/company/ibedge-official',
+              onPressed: () => _launch(
+                context,
+                Uri.parse('https://www.linkedin.com/company/ibedge-official/'),
+              ),
+            ),
+            const SizedBox(height: 10),
+            _ContactButton(
+              icon: Icons.mail_outline_rounded,
+              title: 'IBEDGE business email',
+              subtitle: 'support.ibedge@gmail.com',
+              onPressed: () => _launch(
+                context,
+                Uri(scheme: 'mailto', path: 'support.ibedge@gmail.com'),
+              ),
+            ),
+            const SizedBox(height: 10),
+            _ContactButton(
+              icon: Icons.chat_rounded,
+              title: 'IBEDGE WhatsApp',
+              subtitle: '+60166700989',
+              onPressed: () => _launch(
+                context,
+                Uri.parse('https://wa.me/60166700989'),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              copy.languageName == 'বাংলা'
+                  ? 'IBEDGE-এর creator'
+                  : 'Creator of IBEDGE',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
+                fontSize: 17,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              copy.languageName == 'বাংলা'
+                  ? 'Khandaker Md Borhan Kabir (@bk4ivv) — FIM তৈরি করেছেন IBEDGE-এর creator হিসেবে।'
+                  : 'Khandaker Md Borhan Kabir (@bk4ivv) — creator of IBEDGE and the person behind FIM.',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface.withValues(
+                  alpha: 0.72,
+                ),
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 14),
             _ProfileSection(
               icon: Icons.engineering_outlined,
               title: profile.aboutTitle,
@@ -6634,8 +9507,8 @@ class CreatorProfilePage extends StatelessWidget {
             const SizedBox(height: 18),
             Text(
               profile.contactTitle,
-              style: const TextStyle(
-                color: Color(0xFF163A38),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface,
                 fontSize: 16,
                 fontWeight: FontWeight.w800,
               ),
@@ -6866,7 +9739,7 @@ class AppInformationPage extends StatelessWidget {
                 'কর্মী টুলের জন্য অ্যাকাউন্ট লাগে না',
               ),
               body: _text(
-                'Visa, FOMEMA, help, learning, and tools stay free without an account. A verified email account is optional for Community participation only.',
+                'Visa, FOMEMA, help, learning, and tools stay free without an account. A verified email account is optional for future personal features only.',
                 'ভিসা, FOMEMA, সহায়তা, শেখা ও টুল অ্যাকাউন্ট ছাড়াই ফ্রি। শুধু কমিউনিটিতে অংশ নেওয়ার জন্য যাচাইকৃত ইমেইল অ্যাকাউন্ট ঐচ্ছিক।',
               ),
             ),
@@ -8353,6 +11226,107 @@ String _learningSearchHint(AppLanguage language) => switch (language) {
   AppLanguage.russian => 'Поиск малайских слов или фраз',
   AppLanguage.english => 'Search Malay words or phrases',
 };
+String _learningSentencesLabel(AppLanguage language) => switch (language) {
+  AppLanguage.bangla => 'বাক্য',
+  AppLanguage.hindi => 'वाक्य',
+  AppLanguage.urdu => 'جملے',
+  AppLanguage.nepali => 'वाक्यहरू',
+  AppLanguage.malay => 'Ayat',
+  AppLanguage.indonesian => 'Kalimat',
+  AppLanguage.tamil => 'வாக்கியங்கள்',
+  AppLanguage.chinese => '句子',
+  AppLanguage.thai => 'ประโยค',
+  AppLanguage.vietnamese => 'Câu',
+  AppLanguage.burmese => 'ဝါကျများ',
+  AppLanguage.khmer => 'ប្រយោគ',
+  AppLanguage.filipino => 'Mga pangungusap',
+  AppLanguage.sinhala => 'වාක්‍ය',
+  AppLanguage.korean => '문장',
+  AppLanguage.japanese => '文章',
+  AppLanguage.german => 'Sätze',
+  AppLanguage.french => 'Phrases',
+  AppLanguage.spanish => 'Frases',
+  AppLanguage.arabic => 'الجمل',
+  AppLanguage.russian => 'Фразы',
+  AppLanguage.english => 'Sentences',
+};
+String _learningWordsLabel(AppLanguage language) => switch (language) {
+  AppLanguage.bangla => 'শব্দ',
+  AppLanguage.hindi => 'शब्द',
+  AppLanguage.urdu => 'الفاظ',
+  AppLanguage.nepali => 'शब्दहरू',
+  AppLanguage.malay => 'Perkataan',
+  AppLanguage.indonesian => 'Kata',
+  AppLanguage.tamil => 'சொற்கள்',
+  AppLanguage.chinese => '词语',
+  AppLanguage.thai => 'คำศัพท์',
+  AppLanguage.vietnamese => 'Từ',
+  AppLanguage.burmese => 'စကားလုံးများ',
+  AppLanguage.khmer => 'ពាក្យ',
+  AppLanguage.filipino => 'Mga salita',
+  AppLanguage.sinhala => 'වචන',
+  AppLanguage.korean => '단어',
+  AppLanguage.japanese => '単語',
+  AppLanguage.german => 'Wörter',
+  AppLanguage.french => 'Mots',
+  AppLanguage.spanish => 'Palabras',
+  AppLanguage.arabic => 'الكلمات',
+  AppLanguage.russian => 'Слова',
+  AppLanguage.english => 'Words',
+};
+String _learningSectionLabel(AppLanguage language, bool sentences) =>
+    language == AppLanguage.bangla
+    ? (sentences ? 'মালয় বাক্য' : 'মালয় শব্দ')
+    : '${sentences ? _learningSentencesLabel(language) : _learningWordsLabel(language)} · Malay';
+String _learningCategoryLabel(AppLanguage language, String category) {
+  if (language == AppLanguage.bangla) return category;
+  const english = <String, String>{
+    'শুভেচ্ছা ও ভদ্রতা': 'Greetings & courtesy',
+    'মানুষ ও দৈনন্দিন কথা': 'People & daily conversation',
+    'কাজ ও কারখানা': 'Work & factory',
+    'ক্লিনিক ও স্বাস্থ্য': 'Clinic & health',
+    'জরুরি ও নিরাপত্তা': 'Emergency & safety',
+    'দোকান ও খাবার': 'Shopping & food',
+    'বাসা ও সুবিধা': 'Home & facilities',
+    'বেতন, সময় ও ছুটি': 'Pay, time & leave',
+    'ব্যাংক, টাকা ও ফোন': 'Banking, money & phone',
+    'যাতায়াত ও রাস্তা': 'Transport & roads',
+    'সরকারি কাজ ও নথি': 'Government & documents',
+    'প্রতিদিনের শব্দভান্ডার': 'Everyday vocabulary',
+    'সাধারণ শব্দ': 'Common word',
+  };
+  return english[category] ?? 'Malay learning';
+}
+
+String _learningPronunciationLabel(
+  AppLanguage language,
+  String pronunciation,
+) => language == AppLanguage.bangla
+    ? pronunciation
+    : switch (language) {
+        AppLanguage.hindi => 'उच्चारण सुनने के लिए टैप करें',
+        AppLanguage.urdu => 'تلفظ سننے کے لیے ٹیپ کریں',
+        AppLanguage.malay => 'Ketik untuk dengar sebutan',
+        AppLanguage.indonesian => 'Ketuk untuk mendengar pelafalan',
+        AppLanguage.tamil => 'உச்சரிப்பைக் கேட்கத் தட்டவும்',
+        AppLanguage.chinese => '点击听发音',
+        AppLanguage.thai => 'แตะเพื่อฟังการออกเสียง',
+        AppLanguage.vietnamese => 'Chạm để nghe cách phát âm',
+        AppLanguage.burmese => 'အသံထွက်နားထောင်ရန် နှိပ်ပါ',
+        AppLanguage.khmer => 'ចុចដើម្បីស្តាប់ការបញ្ចេញសំឡេង',
+        AppLanguage.filipino => 'I-tap para marinig ang bigkas',
+        AppLanguage.sinhala => 'උච්චාරණය ඇසීමට තට්ටු කරන්න',
+        AppLanguage.korean => '발음을 들으려면 탭하세요',
+        AppLanguage.japanese => '発音を聞くにはタップ',
+        AppLanguage.german => 'Tippen, um die Aussprache zu hören',
+        AppLanguage.french => 'Touchez pour écouter la prononciation',
+        AppLanguage.spanish => 'Toca para escuchar la pronunciación',
+        AppLanguage.arabic => 'اضغط لسماع النطق',
+        AppLanguage.russian => 'Нажмите, чтобы услышать произношение',
+        AppLanguage.nepali => 'उच्चारण सुन्न ट्याप गर्नुहोस्',
+        AppLanguage.english => 'Tap to hear pronunciation',
+        AppLanguage.bangla => pronunciation,
+      };
 
 String _learningNoMatch(AppLanguage language) => switch (language) {
   AppLanguage.bangla => 'মিল পাওয়া যায়নি।',
@@ -8496,7 +11470,7 @@ class _CountryPhrasebookPageState extends State<CountryPhrasebookPage> {
               ),
               const SizedBox(height: 8),
               Text(
-                '${library.sentences.length} Malay sentences · ${library.words.length} Malay words. ${profile.phrasebookSubtitle}',
+                '${library.sentences.length} ${_learningSentencesLabel(widget.language)} · ${library.words.length} ${_learningWordsLabel(widget.language)}. ${profile.phrasebookSubtitle}',
                 style: const TextStyle(
                   color: Color(0xFFD6E2F5),
                   fontSize: 12.5,
@@ -8511,7 +11485,7 @@ class _CountryPhrasebookPageState extends State<CountryPhrasebookPage> {
           children: [
             Expanded(
               child: _LanguageLibraryModeCard(
-                label: 'Sentences',
+                label: _learningSentencesLabel(widget.language),
                 count: '${library.sentences.length}',
                 icon: Icons.chat_bubble_outline_rounded,
                 selected: sentenceMode,
@@ -8521,7 +11495,7 @@ class _CountryPhrasebookPageState extends State<CountryPhrasebookPage> {
             const SizedBox(width: 10),
             Expanded(
               child: _LanguageLibraryModeCard(
-                label: 'Words',
+                label: _learningWordsLabel(widget.language),
                 count: '${library.words.length}',
                 icon: Icons.menu_book_outlined,
                 selected: !sentenceMode,
@@ -8565,13 +11539,7 @@ class _CountryPhrasebookPageState extends State<CountryPhrasebookPage> {
         ),
         const SizedBox(height: 18),
         CivicSectionLabel(
-          label: sentenceMode
-              ? (widget.language == AppLanguage.bangla
-                    ? 'মালয় বাক্য'
-                    : 'Malay sentences')
-              : (widget.language == AppLanguage.bangla
-                    ? 'মালয় শব্দ'
-                    : 'Malay words'),
+          label: _learningSectionLabel(widget.language, sentenceMode),
           trailing: _CountPill(label: '${items.length} results'),
         ),
         const SizedBox(height: 12),
@@ -8789,7 +11757,7 @@ class _CountryLibraryItemCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    item.pronunciation,
+                    _learningPronunciationLabel(language, item.pronunciation),
                     style: TextStyle(
                       color: scheme.primary,
                       fontSize: 12,
@@ -8811,7 +11779,7 @@ class _CountryLibraryItemCard extends StatelessWidget {
               ),
             ),
             Text(
-              item.label,
+              _learningCategoryLabel(language, item.label),
               style: TextStyle(
                 color: scheme.primary,
                 fontSize: 10,
@@ -10570,15 +13538,16 @@ class _ProfileSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppPalette.surface,
+        color: scheme.surface,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: AppPalette.outline),
+        border: Border.all(color: scheme.onSurface.withValues(alpha: 0.14)),
         boxShadow: [
           BoxShadow(
-            color: AppPalette.ink.withValues(alpha: 0.06),
+            color: Colors.black.withValues(alpha: 0.10),
             blurRadius: 14,
             offset: const Offset(0, 6),
           ),
@@ -10592,10 +13561,10 @@ class _ProfileSection extends StatelessWidget {
             height: 38,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppPalette.evergreen.withValues(alpha: 0.10),
+              color: scheme.primary.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(13),
             ),
-            child: Icon(icon, color: AppPalette.evergreen, size: 20),
+            child: Icon(icon, color: scheme.primary, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -10604,8 +13573,8 @@ class _ProfileSection extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: AppPalette.ink,
+                  style: TextStyle(
+                    color: scheme.onSurface,
                     fontSize: 14,
                     fontWeight: FontWeight.w900,
                   ),
@@ -10613,8 +13582,8 @@ class _ProfileSection extends StatelessWidget {
                 const SizedBox(height: 5),
                 Text(
                   body,
-                  style: const TextStyle(
-                    color: AppPalette.muted,
+                  style: TextStyle(
+                    color: scheme.onSurface.withValues(alpha: 0.72),
                     fontSize: 12,
                     height: 1.45,
                   ),
@@ -10643,6 +13612,7 @@ class _ContactButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return CivicPressable(
       radius: 18,
       onTap: onPressed,
@@ -10655,10 +13625,10 @@ class _ContactButton extends StatelessWidget {
               height: 38,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: AppPalette.evergreen.withValues(alpha: 0.10),
+                color: scheme.primary.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(13),
               ),
-              child: Icon(icon, color: AppPalette.evergreen, size: 20),
+              child: Icon(icon, color: scheme.primary, size: 20),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -10667,8 +13637,8 @@ class _ContactButton extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
-                      color: AppPalette.ink,
+                    style: TextStyle(
+                      color: scheme.onSurface,
                       fontSize: 13,
                       fontWeight: FontWeight.w900,
                     ),
@@ -10676,18 +13646,18 @@ class _ContactButton extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: const TextStyle(
-                      color: AppPalette.muted,
+                    style: TextStyle(
+                      color: scheme.onSurface.withValues(alpha: 0.72),
                       fontSize: 11,
                     ),
                   ),
                 ],
               ),
             ),
-            const Icon(
+            Icon(
               Icons.arrow_outward_rounded,
               size: 18,
-              color: AppPalette.evergreen,
+              color: scheme.primary,
             ),
           ],
         ),
