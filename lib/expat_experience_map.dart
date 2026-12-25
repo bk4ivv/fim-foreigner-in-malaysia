@@ -385,7 +385,7 @@ class _RealMalaysiaMapState extends State<_RealMalaysiaMap> {
     final controller = _controller;
     if (controller == null) {
       return ColoredBox(
-        color: const Color(0xFF124B9B),
+        color: const AppPalette.evergreen,
         child: Center(
           child: Text(
             'OpenStreetMap map preview is unavailable in this test environment.',
