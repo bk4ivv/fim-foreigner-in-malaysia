@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'fim_design_system.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class UserManualPage extends StatelessWidget {
@@ -106,7 +107,7 @@ class UserManualPage extends StatelessWidget {
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFF010066), Color(0xFF0D5C74)],
+                colors: [AppPalette.midnightBlue, AppPalette.evergreen],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
