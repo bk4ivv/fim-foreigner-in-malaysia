@@ -1223,7 +1223,6 @@ class ForeignWorkerMalaysiaApp extends StatelessWidget {
             themeMode: mode,
             theme: _buildAppTheme(
               Brightness.light,
-              country: country,
               language: language,
             ),
             darkTheme: _buildAppTheme(
@@ -1547,15 +1546,7 @@ String _inviteMessageFor(AppLanguage? language) {
   return 'Try FIM - Foreigner in Malaysia. Official services, learning, useful tools and help for foreigners in Malaysia in one app.\n\nDownload: https://play.google.com/store/apps/details?id=com.expatstatuschecker.expat_status_checker';
 }
 
-Color _countryAccent(CountryOption? country) => AppPalette.evergreen;
-
-Color _countrySecondary(CountryOption? country) => AppPalette.gold;
-
-ThemeData _buildAppTheme(
-  Brightness brightness, {
-  CountryOption? country,
-  AppLanguage? language,
-}) {
+ThemeData _buildAppTheme(Brightness brightness, {AppLanguage? language}) {
   final isDark = brightness == Brightness.dark;
   final background = isDark
       ? AppPalette.midnight
@@ -4907,7 +4898,7 @@ class _FimMenuDrawer extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [AppPalette.flagNavy, Color(0xFF124B9B)],
+                  colors: [AppPalette.midnightBlue, AppPalette.evergreen],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -5276,7 +5267,7 @@ class _FimWeatherHero extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [Color(0xFF10294A), Color(0xFF176B7A)],
+                  colors: [AppPalette.midnightBlue, AppPalette.evergreen],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -9374,7 +9365,7 @@ class CreatorProfilePage extends StatelessWidget {
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [Color(0xFF010066), Color(0xFF173F88)],
+                  colors: [AppPalette.midnightBlue, AppPalette.evergreen],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
