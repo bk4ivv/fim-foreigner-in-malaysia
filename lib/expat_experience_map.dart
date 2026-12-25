@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'fim_design_system.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -386,7 +385,7 @@ class _RealMalaysiaMapState extends State<_RealMalaysiaMap> {
     final controller = _controller;
     if (controller == null) {
       return ColoredBox(
-        color: const AppPalette.evergreen,
+        color: AppPalette.evergreen,
         child: Center(
           child: Text(
             'OpenStreetMap map preview is unavailable in this test environment.',
