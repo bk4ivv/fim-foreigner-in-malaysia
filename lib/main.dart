@@ -20,6 +20,7 @@ import 'money_manager_page.dart';
 import 'prayer_alarm_service.dart';
 import 'user_manual_page.dart';
 import 'firebase_notification_service.dart';
+import 'fim_games.dart';
 
 enum CivicWeather { clear, hot, rain, storm }
 
@@ -1187,9 +1188,9 @@ const _savedDailyUpdatesKey = 'fim.daily_updates_enabled';
 
 Future<void> _saveWorkerSelection(
   CountryOption country,
-  AppLanguage language,
-  {UserReligion religion = UserReligion.notSet}
-) async {
+  AppLanguage language, {
+  UserReligion religion = UserReligion.notSet,
+}) async {
   final preferences = await SharedPreferences.getInstance();
   await preferences.setString(_savedCountryKey, country.code.toUpperCase());
   await preferences.setInt(_savedLanguageKey, language.index);
@@ -1555,31 +1556,29 @@ String _inviteMessageFor(AppLanguage? language) {
   return 'Try FIM - Foreigner in Malaysia. Official services, learning, useful tools and help for foreigners in Malaysia in one app.\n\nDownload: https://play.google.com/store/apps/details?id=com.expatstatuschecker.expat_status_checker';
 }
 
-Color _countryAccent(CountryOption? country) => switch (
-  country?.code.toUpperCase()
-) {
-  'BD' => const Color(0xFF167A4A),
-  'IN' => const Color(0xFFB65D18),
-  'ID' => const Color(0xFFB52A31),
-  'NP' => const Color(0xFF8D2435),
-  'PK' => const Color(0xFF176B4D),
-  'CN' => const Color(0xFFB3262D),
-  'JP' => const Color(0xFFB2263A),
-  'KR' => const Color(0xFF315A9A),
-  'TH' => const Color(0xFF31558D),
-  'PH' => const Color(0xFF1E5D9B),
-  'MY' || null => AppPalette.flagNavy,
-  _ => const Color(0xFF405A80),
-};
+Color _countryAccent(CountryOption? country) =>
+    switch (country?.code.toUpperCase()) {
+      'BD' => const Color(0xFF167A4A),
+      'IN' => const Color(0xFFB65D18),
+      'ID' => const Color(0xFFB52A31),
+      'NP' => const Color(0xFF8D2435),
+      'PK' => const Color(0xFF176B4D),
+      'CN' => const Color(0xFFB3262D),
+      'JP' => const Color(0xFFB2263A),
+      'KR' => const Color(0xFF315A9A),
+      'TH' => const Color(0xFF31558D),
+      'PH' => const Color(0xFF1E5D9B),
+      'MY' || null => AppPalette.flagNavy,
+      _ => const Color(0xFF405A80),
+    };
 
-Color _countrySecondary(CountryOption? country) => switch (
-  country?.code.toUpperCase()
-) {
-  'BD' => AppPalette.flagRed,
-  'IN' => const Color(0xFF2E7D52),
-  'MY' || null => AppPalette.flagRed,
-  _ => const Color(0xFFD28B2D),
-};
+Color _countrySecondary(CountryOption? country) =>
+    switch (country?.code.toUpperCase()) {
+      'BD' => AppPalette.flagRed,
+      'IN' => const Color(0xFF2E7D52),
+      'MY' || null => AppPalette.flagRed,
+      _ => const Color(0xFFD28B2D),
+    };
 
 ThemeData _buildAppTheme(Brightness brightness, {CountryOption? country}) {
   final isDark = brightness == Brightness.dark;
@@ -3195,9 +3194,11 @@ class _FIMWelcomePageState extends State<FIMWelcomePage> {
                     return const Center(child: CircularProgressIndicator());
                   }
                   final countries = snapshot.data!
-                      .where((country) => country.name.toLowerCase().contains(
-                            query.trim().toLowerCase(),
-                          ))
+                      .where(
+                        (country) => country.name.toLowerCase().contains(
+                          query.trim().toLowerCase(),
+                        ),
+                      )
                       .toList(growable: false);
                   return Padding(
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
@@ -3206,12 +3207,16 @@ class _FIMWelcomePageState extends State<FIMWelcomePage> {
                       children: [
                         const Text(
                           'Change country or region',
-                          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w900),
+                          style: TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w900,
+                          ),
                         ),
                         const SizedBox(height: 12),
                         TextField(
                           autofocus: true,
-                          onChanged: (value) => setSheetState(() => query = value),
+                          onChanged: (value) =>
+                              setSheetState(() => query = value),
                           decoration: const InputDecoration(
                             prefixIcon: Icon(Icons.search_rounded),
                             hintText: 'Search country or region',
@@ -3407,7 +3412,9 @@ Future<void> _openFirstLaunchSetup(
                     'Country: ${country.name}',
                     style: const TextStyle(fontWeight: FontWeight.w900),
                   ),
-                  subtitle: const Text('Confirm this is your selected country.'),
+                  subtitle: const Text(
+                    'Confirm this is your selected country.',
+                  ),
                   controlAffinity: ListTileControlAffinity.trailing,
                 ),
               ),
@@ -3442,7 +3449,8 @@ Future<void> _openFirstLaunchSetup(
                 value: UserReligion.notSet,
                 groupValue: selectedReligion,
                 onChanged: (value) {
-                  if (value != null) setDialogState(() => selectedReligion = value);
+                  if (value != null)
+                    setDialogState(() => selectedReligion = value);
                 },
                 title: const Text('Prefer not to say'),
               ),
@@ -3451,17 +3459,21 @@ Future<void> _openFirstLaunchSetup(
                 value: UserReligion.islam,
                 groupValue: selectedReligion,
                 onChanged: (value) {
-                  if (value != null) setDialogState(() => selectedReligion = value);
+                  if (value != null)
+                    setDialogState(() => selectedReligion = value);
                 },
                 title: const Text('Islam'),
-                subtitle: const Text('Prayer times and optional alarms will be available.'),
+                subtitle: const Text(
+                  'Prayer times and optional alarms will be available.',
+                ),
               ),
               RadioListTile<UserReligion>(
                 contentPadding: EdgeInsets.zero,
                 value: UserReligion.other,
                 groupValue: selectedReligion,
                 onChanged: (value) {
-                  if (value != null) setDialogState(() => selectedReligion = value);
+                  if (value != null)
+                    setDialogState(() => selectedReligion = value);
                 },
                 title: const Text('Other / prefer not to say'),
               ),
@@ -3492,9 +3504,8 @@ Future<void> _openFirstLaunchSetup(
   if (!context.mounted) return;
   Navigator.of(context).pushAndRemoveUntil(
     MaterialPageRoute<void>(
-      builder: (_) => const WorkerUtilityShellPage(
-        language: AppLanguage.english,
-      ),
+      builder: (_) =>
+          const WorkerUtilityShellPage(language: AppLanguage.english),
     ),
     (route) => false,
   );
@@ -3750,15 +3761,12 @@ class _WorkerUtilityShellPageState extends State<WorkerUtilityShellPage> {
     final label = _inviteLabelFor(widget.language);
     final message = _inviteMessageFor(widget.language);
     try {
-      await const MethodChannel('fim/share').invokeMethod<void>(
-        'shareText',
-        {'text': message},
-      );
+      await const MethodChannel('fim/share')
+          .invokeMethod<void>('shareText', {'text': message});
     } catch (_) {
       if (dialogContext.mounted) {
-        ScaffoldMessenger.of(dialogContext).showSnackBar(
-          SnackBar(content: Text('$label: $message')),
-        );
+        ScaffoldMessenger.of(dialogContext)
+            .showSnackBar(SnackBar(content: Text('$label: $message')));
       }
     }
   }
@@ -3940,9 +3948,8 @@ class _WorkerUtilityShellPageState extends State<WorkerUtilityShellPage> {
   void _openJobsGroups() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => FimJobsGroupsPage(
-          isBangla: widget.language == AppLanguage.bangla,
-        ),
+        builder: (_) =>
+            FimJobsGroupsPage(isBangla: widget.language == AppLanguage.bangla),
       ),
     );
   }
@@ -4236,8 +4243,10 @@ class _SettingsPageState extends State<SettingsPage> {
     final preferences = await SharedPreferences.getInstance();
     if (!mounted) return;
     setState(() {
-      _prayerAlarmsEnabled = preferences.getBool(_savedPrayerAlarmsKey) ?? false;
-      _dailyUpdatesEnabled = preferences.getBool(_savedDailyUpdatesKey) ?? false;
+      _prayerAlarmsEnabled =
+          preferences.getBool(_savedPrayerAlarmsKey) ?? false;
+      _dailyUpdatesEnabled =
+          preferences.getBool(_savedDailyUpdatesKey) ?? false;
       for (final prayer in _prayerTimes.keys) {
         final encoded = preferences.getString('$_savedPrayerTimePrefix$prayer');
         final parts = encoded?.split(':');
@@ -4562,8 +4571,12 @@ class _SettingsPageState extends State<SettingsPage> {
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
-                                  bn ? 'নামাজের সময় ও অ্যালার্ম' : 'Prayer times & alarms',
-                                  style: const TextStyle(fontWeight: FontWeight.w900),
+                                  bn
+                                      ? 'নামাজের সময় ও অ্যালার্ম'
+                                      : 'Prayer times & alarms',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                  ),
                                 ),
                               ),
                               Switch(
@@ -4577,7 +4590,8 @@ class _SettingsPageState extends State<SettingsPage> {
                                 ? 'আপনার এলাকার e-Solat সময় দেখে সময়গুলো মিলিয়ে নিন। অ্যালার্ম চালু করলে প্রতিদিন notification আসবে।'
                                 : 'Check the official e-Solat timetable for your area and adjust these times. Enabled reminders repeat daily.',
                             style: TextStyle(
-                              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .64),
+                              color: Theme.of(context).colorScheme.onSurface
+                                  .withValues(alpha: .64),
                               fontSize: 12,
                               height: 1.4,
                             ),
@@ -4587,14 +4601,21 @@ class _SettingsPageState extends State<SettingsPage> {
                             ListTile(
                               dense: true,
                               contentPadding: EdgeInsets.zero,
-                              leading: const Icon(Icons.access_time_rounded, size: 20),
+                              leading: const Icon(
+                                Icons.access_time_rounded,
+                                size: 20,
+                              ),
                               title: Text(
                                 bn ? _prayerBanglaName(prayer) : prayer,
-                                style: const TextStyle(fontWeight: FontWeight.w700),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                               trailing: Text(
                                 _prayerTimes[prayer]!.format(context),
-                                style: const TextStyle(fontWeight: FontWeight.w900),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                ),
                               ),
                               onTap: () => _pickPrayerTime(prayer),
                             ),
@@ -5015,7 +5036,10 @@ class _FimMenuCard extends StatelessWidget {
               item.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12.5),
+              style: const TextStyle(
+                fontWeight: FontWeight.w900,
+                fontSize: 12.5,
+              ),
             ),
             const SizedBox(height: 2),
             Text(
@@ -5067,9 +5091,9 @@ class _V218ServiceCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-              width: 88,
-              height: 62,
-              padding: const EdgeInsets.all(7),
+                width: 88,
+                height: 62,
+                padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
                   color: const Color(0xFFF6F7FA),
                   borderRadius: BorderRadius.circular(12),
@@ -5177,7 +5201,9 @@ class _WeatherClockState extends State<_WeatherClock> {
   Widget build(BuildContext context) {
     final country = widget.country;
     final selectedTime = _selectedCountryTime(country);
-    final deviceLabel = widget.isBangla ? 'আপনার local time' : 'Your local time';
+    final deviceLabel = widget.isBangla
+        ? 'আপনার local time'
+        : 'Your local time';
     final selectedLabel = country == null
         ? ''
         : widget.isBangla
@@ -5228,7 +5254,10 @@ class _FimWeatherHero extends StatelessWidget {
             : '--°C';
         final description = hasWeather
             ? _weatherConditionLabel(report.weatherCode, isBangla)
-            : label('Tap to enable location and fetch live weather', 'লাইভ আবহাওয়া দেখতে ট্যাপ করুন');
+            : label(
+                'Tap to enable location and fetch live weather',
+                'লাইভ আবহাওয়া দেখতে ট্যাপ করুন',
+              );
         return Card(
           clipBehavior: Clip.antiAlias,
           margin: EdgeInsets.zero,
@@ -5249,10 +5278,8 @@ class _FimWeatherHero extends StatelessWidget {
                     tween: Tween(begin: 0.92, end: 1.0),
                     duration: const Duration(milliseconds: 900),
                     curve: Curves.easeOutBack,
-                    builder: (context, scale, child) => Transform.scale(
-                      scale: scale,
-                      child: child,
-                    ),
+                    builder: (context, scale, child) =>
+                        Transform.scale(scale: scale, child: child),
                     child: Container(
                       width: 64,
                       height: 64,
@@ -5275,7 +5302,10 @@ class _FimWeatherHero extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          label('Live weather near you', 'আপনার কাছের লাইভ আবহাওয়া'),
+                          label(
+                            'Live weather near you',
+                            'আপনার কাছের লাইভ আবহাওয়া',
+                          ),
                           style: const TextStyle(
                             color: Color(0xFFB9E7F0),
                             fontSize: 11,
@@ -5529,10 +5559,7 @@ class _WorkerDashboardTab extends StatelessWidget {
           trailing: _CountPill(label: '${cards.length} SERVICES'),
         ),
         const SizedBox(height: 10),
-        _FimWeatherHero(
-          isBangla: bn,
-          onRefresh: onOpenWeather,
-        ),
+        _FimWeatherHero(isBangla: bn, onRefresh: onOpenWeather),
         const SizedBox(height: 10),
         GridView.builder(
           shrinkWrap: true,
@@ -5651,6 +5678,50 @@ class GamesPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bn = language == AppLanguage.bangla;
+    final games = <FimGameCardData>[
+      FimGameCardData(
+        icon: Icons.grid_4x4,
+        title: 'FIM Chess',
+        subtitle: bn
+            ? 'দাবার ঘুঁটি চালুন offline-এ'
+            : 'Play a local chess board offline',
+      ),
+      FimGameCardData(
+        icon: Icons.casino_rounded,
+        title: 'FIM Ludo Board',
+        subtitle: bn
+            ? 'Dice, token ও local pass-and-play'
+            : 'Dice, tokens and local pass-and-play',
+      ),
+      FimGameCardData(
+        icon: Icons.auto_awesome_rounded,
+        title: 'FIM Match-3',
+        subtitle: bn
+            ? 'Malaysia-themed symbol মিলিয়ে score করুন'
+            : 'Match original Malaysia-themed symbols',
+      ),
+      FimGameCardData(
+        icon: Icons.style_rounded,
+        title: 'FIM Solitaire',
+        subtitle: bn
+            ? 'কার্ড সাজিয়ে foundation পূরণ করুন'
+            : 'Build foundations in a local card game',
+      ),
+      FimGameCardData(
+        icon: Icons.directions_run_rounded,
+        title: 'FIM Runner',
+        subtitle: bn
+            ? 'Obstacle এড়িয়ে দৌড়ান'
+            : 'Dodge obstacles and chase a high score',
+      ),
+    ];
+    final builders = <Widget Function()>[
+      () => FimChessPage(bangla: bn),
+      () => FimLudoPage(bangla: bn),
+      () => FimMatch3Page(bangla: bn),
+      () => FimSolitairePage(bangla: bn),
+      () => FimRunnerPage(bangla: bn),
+    ];
     return Directionality(
       textDirection: appCopies[language]!.direction,
       child: Scaffold(
@@ -5670,8 +5741,8 @@ class GamesPage extends StatelessWidget {
                   const SizedBox(height: 12),
                   Text(
                     bn
-                        ? 'ছোট বিরতি, instant play'
-                        : 'A quick break, instant play',
+                        ? 'FIM Arcade · instant play'
+                        : 'FIM Arcade · instant play',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 23,
@@ -5681,8 +5752,8 @@ class GamesPage extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(
                     bn
-                        ? 'এই mini-games offline-এও চলবে। FIM free রাখার জন্য ভবিষ্যতে সীমিত, consent-based ads ব্যবহার করা হবে।'
-                        : 'These mini-games work offline. Limited, consent-based ads may support keeping FIM free.',
+                        ? 'পাঁচটি offline playable game—কোনো account বা internet দরকার নেই।'
+                        : 'Five offline playable games—no account or internet required.',
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: .76),
                       height: 1.45,
@@ -5692,44 +5763,17 @@ class GamesPage extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 18),
-            _HelpActionCard(
-              icon: Icons.touch_app_rounded,
-              title: bn ? 'Quick Tap' : 'Quick Tap',
-              subtitle: bn
-                  ? '১০ সেকেন্ডে যত বেশি tap সম্ভব'
-                  : 'Tap as many times as you can in 10 seconds',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => QuickTapGamePage(language: language),
-                ),
+            for (var i = 0; i < games.length; i++) ...[
+              _HelpActionCard(
+                icon: games[i].icon,
+                title: games[i].title,
+                subtitle: games[i].subtitle,
+                onTap: () => Navigator.of(
+                  context,
+                ).push(MaterialPageRoute<void>(builder: (_) => builders[i]())),
               ),
-            ),
-            const SizedBox(height: 12),
-            _HelpActionCard(
-              icon: Icons.grid_3x3_rounded,
-              title: bn ? 'Memory Match' : 'Memory Match',
-              subtitle: bn
-                  ? 'একই symbol-এর জোড়া মিলান'
-                  : 'Match the same symbols',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => MemoryMatchGamePage(language: language),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            _HelpActionCard(
-              icon: Icons.view_module_rounded,
-              title: bn ? 'Block Blast' : 'Block Blast',
-              subtitle: bn
-                  ? 'লাইন পূর্ণ করে clear করুন'
-                  : 'Fill rows and columns to clear them',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => BlockBlastGamePage(language: language),
-                ),
-              ),
-            ),
+              if (i != games.length - 1) const SizedBox(height: 12),
+            ],
           ],
         ),
       ),
@@ -7237,9 +7281,8 @@ Future<void> _showWeatherReport(BuildContext context) async {
         children: [
           Text(
             '${report.temperatureC.toStringAsFixed(1)}°C',
-            style: Theme.of(dialogContext).textTheme.displaySmall?.copyWith(
-              fontWeight: FontWeight.w900,
-            ),
+            style: Theme.of(dialogContext).textTheme.displaySmall
+                ?.copyWith(fontWeight: FontWeight.w900),
           ),
           const SizedBox(height: 8),
           Text(_weatherLabel(appWeather.value)),
@@ -9324,9 +9367,8 @@ class CreatorProfilePage extends StatelessWidget {
             Text(
               '@bk4ivv · Kuala Lumpur, Malaysia',
               style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface.withValues(
-                  alpha: 0.72,
-                ),
+                color: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: 0.72),
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
               ),
@@ -9347,7 +9389,11 @@ class CreatorProfilePage extends StatelessWidget {
                 children: [
                   const Row(
                     children: [
-                      Icon(Icons.business_rounded, color: Colors.white, size: 28),
+                      Icon(
+                        Icons.business_rounded,
+                        color: Colors.white,
+                        size: 28,
+                      ),
                       SizedBox(width: 10),
                       Text(
                         'IBEDGE',
@@ -9379,10 +9425,8 @@ class CreatorProfilePage extends StatelessWidget {
               icon: Icons.language_rounded,
               title: 'IBEDGE website',
               subtitle: 'ibedge.blogspot.com',
-              onPressed: () => _launch(
-                context,
-                Uri.parse('https://ibedge.blogspot.com'),
-              ),
+              onPressed: () =>
+                  _launch(context, Uri.parse('https://ibedge.blogspot.com')),
             ),
             const SizedBox(height: 10),
             _ContactButton(
@@ -9409,10 +9453,8 @@ class CreatorProfilePage extends StatelessWidget {
               icon: Icons.code_rounded,
               title: 'IBEDGE GitHub',
               subtitle: 'github.com/IBEDGE',
-              onPressed: () => _launch(
-                context,
-                Uri.parse('https://github.com/IBEDGE'),
-              ),
+              onPressed: () =>
+                  _launch(context, Uri.parse('https://github.com/IBEDGE')),
             ),
             const SizedBox(height: 10),
             _ContactButton(
@@ -9449,10 +9491,8 @@ class CreatorProfilePage extends StatelessWidget {
               icon: Icons.chat_rounded,
               title: 'IBEDGE WhatsApp',
               subtitle: '+60166700989',
-              onPressed: () => _launch(
-                context,
-                Uri.parse('https://wa.me/60166700989'),
-              ),
+              onPressed: () =>
+                  _launch(context, Uri.parse('https://wa.me/60166700989')),
             ),
             const SizedBox(height: 18),
             Text(
@@ -9471,9 +9511,8 @@ class CreatorProfilePage extends StatelessWidget {
                   ? 'Khandaker Md Borhan Kabir (@bk4ivv) — FIM তৈরি করেছেন IBEDGE-এর creator হিসেবে।'
                   : 'Khandaker Md Borhan Kabir (@bk4ivv) — creator of IBEDGE and the person behind FIM.',
               style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurface.withValues(
-                  alpha: 0.72,
-                ),
+                color: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: 0.72),
                 height: 1.45,
               ),
             ),
@@ -13654,11 +13693,7 @@ class _ContactButton extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(
-              Icons.arrow_outward_rounded,
-              size: 18,
-              color: scheme.primary,
-            ),
+            Icon(Icons.arrow_outward_rounded, size: 18, color: scheme.primary),
           ],
         ),
       ),

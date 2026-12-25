@@ -7,6 +7,7 @@ import 'package:expat_status_checker/main.dart';
 import 'package:expat_status_checker/community_email_page.dart';
 import 'package:expat_status_checker/expat_experience_map.dart';
 import 'package:expat_status_checker/fim_jobs_groups_page.dart';
+import 'package:expat_status_checker/fim_games.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -142,9 +143,7 @@ void main() {
   ) async {
     await tester.pumpWidget(const MaterialApp(home: ExpatExperienceMapPage()));
     expect(
-      find.text(
-        'Real Malaysia map from OpenStreetMap · zoom and pan enabled',
-      ),
+      find.text('Real Malaysia map from OpenStreetMap · zoom and pan enabled'),
       findsOneWidget,
     );
     expect(find.text('Community experiences'), findsOneWidget);
@@ -368,5 +367,53 @@ void main() {
 
     expect(find.text('Privacy policy'), findsOneWidget);
     expect(find.text('Your privacy stays in your hands'), findsOneWidget);
+  });
+
+  testWidgets('all five offline games expose working touch controls', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(420, 900));
+
+    await tester.pumpWidget(
+      const MaterialApp(home: FimChessPage(bangla: false)),
+    );
+    await tester.tap(find.byKey(const ValueKey('chess-square-52')));
+    await tester.tap(find.byKey(const ValueKey('chess-square-44')));
+    await tester.pump();
+    expect(find.textContaining('to move'), findsOneWidget);
+
+    await tester.pumpWidget(
+      const MaterialApp(home: FimLudoPage(bangla: false)),
+    );
+    await tester.tap(find.byKey(const ValueKey('ludo-roll')));
+    await tester.tap(find.byKey(const ValueKey('ludo-token-0')));
+    await tester.pump();
+    expect(find.textContaining('moved'), findsOneWidget);
+
+    await tester.pumpWidget(
+      const MaterialApp(home: FimMatch3Page(bangla: false)),
+    );
+    await tester.tap(find.byKey(const ValueKey('match3-tile-0')));
+    await tester.tap(find.byKey(const ValueKey('match3-tile-1')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('match3-tile-1')), findsOneWidget);
+
+    await tester.pumpWidget(
+      const MaterialApp(home: FimSolitairePage(bangla: false)),
+    );
+    expect(find.text('WASTE'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('solitaire-stock')));
+    await tester.pump();
+    expect(find.text('WASTE'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('solitaire-waste')));
+
+    await tester.pumpWidget(
+      const MaterialApp(home: FimRunnerPage(bangla: false)),
+    );
+    await tester.tap(find.byKey(const ValueKey('runner-start')));
+    await tester.tap(find.byKey(const ValueKey('runner-arena')));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('RUNNING'), findsOneWidget);
+    await tester.binding.setSurfaceSize(null);
   });
 }
