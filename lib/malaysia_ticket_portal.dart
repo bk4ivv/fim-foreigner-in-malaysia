@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'fim_design_system.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import 'fim_design_system.dart';
 
 class MalaysiaPortalLink {
   const MalaysiaPortalLink({
