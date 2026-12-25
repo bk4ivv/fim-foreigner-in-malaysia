@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'fim_design_system.dart';
 const _experienceEmail = 'hire.borhankabir@hotmail.com';
 
 enum ExperienceCategory { all, work, stay, travel, safety, food }
@@ -322,7 +323,7 @@ class _MapHero extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF06104E), Color(0xFF124B9B)],
+          colors: [AppPalette.midnightBlue, AppPalette.evergreen],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -384,7 +385,7 @@ class _RealMalaysiaMapState extends State<_RealMalaysiaMap> {
     final controller = _controller;
     if (controller == null) {
       return ColoredBox(
-        color: const Color(0xFF124B9B),
+        color: AppPalette.evergreen,
         child: Center(
           child: Text(
             'OpenStreetMap map preview is unavailable in this test environment.',

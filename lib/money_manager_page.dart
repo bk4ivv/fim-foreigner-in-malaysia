@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'fim_design_system.dart';
+
 class MoneyManagerPage extends StatefulWidget {
   const MoneyManagerPage({
     super.key,
@@ -706,7 +708,7 @@ class _BalanceCard extends StatelessWidget {
     padding: const EdgeInsets.all(22),
     decoration: BoxDecoration(
       gradient: const LinearGradient(
-        colors: [Color(0xFF010066), Color(0xFF124B9B)],
+        colors: [AppPalette.midnightBlue, AppPalette.evergreen],
       ),
       borderRadius: BorderRadius.circular(28),
     ),

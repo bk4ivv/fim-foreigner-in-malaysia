@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'fim_design_system.dart';
+
 class MalaysiaPortalLink {
   const MalaysiaPortalLink({
     required this.name,
@@ -178,7 +180,7 @@ class _PortalHero extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF010066), Color(0xFF123B86)],
+          colors: [AppPalette.midnightBlue, AppPalette.evergreen],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'fim_design_system.dart';
+
 class FimJobsGroupsPage extends StatelessWidget {
   const FimJobsGroupsPage({super.key, required this.isBangla});
 
@@ -13,7 +15,7 @@ class FimJobsGroupsPage extends StatelessWidget {
       banglaSubtitle: 'নিয়োগকর্তার চাকরি ও ফুল-টাইম সুযোগ',
       url: 'https://www.facebook.com/share/g/1YPhM5ZtM4/',
       icon: Icons.work_outline_rounded,
-      color: Color(0xFF1B5E20),
+      color: AppPalette.evergreen,
     ),
     _JobsLink(
       title: 'FIM-USERS♾️',
@@ -21,7 +23,7 @@ class FimJobsGroupsPage extends StatelessWidget {
       banglaSubtitle: 'FIM সহায়তা, মতামত ও মালয়েশিয়া জীবন আলোচনা',
       url: 'https://www.facebook.com/share/g/1CRjKBP3Jh/',
       icon: Icons.groups_rounded,
-      color: Color(0xFF1565C0),
+      color: AppPalette.evergreen,
     ),
     _JobsLink(
       title: 'Part Time Jobs Malaysia',
@@ -29,7 +31,7 @@ class FimJobsGroupsPage extends StatelessWidget {
       banglaSubtitle: 'অস্থায়ী, weekend ও part-time কাজের সুযোগ',
       url: 'https://www.facebook.com/share/g/18Rxk6goVa/',
       icon: Icons.schedule_rounded,
-      color: Color(0xFF8A4C99),
+      color: AppPalette.gold,
     ),
   ];
 
@@ -40,7 +42,7 @@ class FimJobsGroupsPage extends StatelessWidget {
       banglaSubtitle: 'মালয়েশিয়ার সরকারি চাকরি সেবা',
       url: 'https://myfuturejobs.gov.my/',
       icon: Icons.account_balance_outlined,
-      color: Color(0xFF0D47A1),
+      color: AppPalette.primary,
     ),
     _JobsLink(
       title: 'Malaysia Immigration · Foreign Worker',
@@ -48,7 +50,7 @@ class FimJobsGroupsPage extends StatelessWidget {
       banglaSubtitle: 'সরকারি work-permit ও immigration তথ্য',
       url: 'https://www.imi.gov.my/index.php/en/main-services/foreign-worker/',
       icon: Icons.verified_user_outlined,
-      color: Color(0xFF6D4C41),
+      color: AppPalette.muted,
     ),
   ];
 
@@ -165,7 +167,7 @@ class _JobsHero extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF010066), Color(0xFF1565C0)],
+          colors: [AppPalette.midnightBlue, AppPalette.evergreen],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'fim_design_system.dart';
+
 const _communityEmail = 'support.ibedge@gmail.com';
 
 class CommunityEmailPage extends StatefulWidget {
@@ -97,7 +99,7 @@ class _CommunityEmailPageState extends State<CommunityEmailPage> {
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFF010066), Color(0xFF124B9B)],
+                colors: [AppPalette.midnightBlue, AppPalette.evergreen],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
