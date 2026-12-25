@@ -87,7 +87,11 @@ abstract final class FimTypography {
 
   static TextTheme buildTextTheme(TextTheme base, String? language) {
     final family = fontFamilyForLanguage(language);
-    final resolved = GoogleFonts.getTextTheme(family, base);
+    // Trigger the Google Fonts loader/cache. The returned style type in
+    // google_fonts 9.x comes from material_ui, so keep Flutter's own
+    // TextTheme and apply the resolved family to it directly.
+    GoogleFonts.getFont(family);
+    final resolved = base.apply(fontFamily: family);
     final isLatin = _latinLanguages.contains(language?.toLowerCase() ?? 'english');
     final lineHeight = switch (language?.toLowerCase()) {
       'urdu' || 'arabic' => 1.65,
