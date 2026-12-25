@@ -1,8 +1,9 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'fim_design_system.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'fim_design_system.dart';
 
 class MoneyManagerPage extends StatefulWidget {
   const MoneyManagerPage({
