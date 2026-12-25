@@ -1227,7 +1227,6 @@ class ForeignWorkerMalaysiaApp extends StatelessWidget {
             ),
             darkTheme: _buildAppTheme(
               Brightness.dark,
-              country: country,
               language: language,
             ),
             builder: (context, child) => CivicAppBackdrop(
