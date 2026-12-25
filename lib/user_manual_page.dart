@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'fim_design_system.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import 'fim_design_system.dart';
 
 class UserManualPage extends StatelessWidget {
   const UserManualPage({super.key, required this.isBangla});
