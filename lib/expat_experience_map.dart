@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'fim_design_system.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -322,7 +323,7 @@ class _MapHero extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF06104E), Color(0xFF124B9B)],
+          colors: [AppPalette.midnightBlue, AppPalette.evergreen],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
