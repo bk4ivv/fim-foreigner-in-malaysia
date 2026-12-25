@@ -1577,18 +1577,19 @@ ThemeData _buildAppTheme(Brightness brightness, {AppLanguage? language}) {
     surfaceContainerHighest: elevatedSurface,
   );
 
+  final fontFamily = FimTypography.fontFamilyForLanguage(language?.name);
+  final fontFallback =
+      FimTypography.fallbackFamiliesForLanguage(language?.name);
   final base = ThemeData(
     useMaterial3: true,
     brightness: brightness,
     colorScheme: scheme,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFallback,
   );
-  final fontFamily = FimTypography.fontFamilyForLanguage(language?.name);
   final textTheme = FimTypography.buildTextTheme(base.textTheme, language?.name);
 
   return base.copyWith(
-    fontFamily: fontFamily,
-    fontFamilyFallback:
-        FimTypography.fallbackFamiliesForLanguage(language?.name),
     textTheme: textTheme,
     primaryTextTheme: FimTypography.buildTextTheme(
       base.primaryTextTheme,
