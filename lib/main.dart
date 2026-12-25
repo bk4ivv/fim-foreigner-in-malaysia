@@ -12,6 +12,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'fim_design_system.dart';
+
 import 'expat_experience_map.dart';
 import 'fim_jobs_groups_page.dart';
 import 'fim_help_assistant.dart';
@@ -137,30 +139,6 @@ const _workerLogoAsset = 'assets/images/FIM-T.png';
 const _creatorAvatarAsset =
     'assets/images/khandaker-md-borhan-kabir-profile.jpg';
 
-abstract final class AppPalette {
-  // Malaysian flag-inspired system: blue for trust, red for urgency,
-  // white for clarity, and yellow for action and national warmth.
-  static const flagNavy = Color(0xFF010066);
-  static const flagRed = Color(0xFFCC0001);
-  static const flagYellow = Color(0xFFFFCC00);
-  static const flagWhite = Color(0xFFFFFFFF);
-
-  // Existing semantic names remain stable so every established component
-  // receives the new FIM palette without screen-by-screen rewrites.
-  static const ink = Color(0xFF08104A);
-  static const midnight = Color(0xFF020633);
-  static const evergreen = flagNavy;
-  static const emerald = flagNavy;
-  static const civicBlue = flagNavy;
-  static const hibiscus = flagRed;
-  static const saffron = flagYellow;
-  static const paper = Color(0xFFF7F8FE);
-  static const mist = Color(0xFFE8EBF5);
-  static const surface = flagWhite;
-  static const outline = Color(0xFFD7DCEE);
-  static const muted = Color(0xFF43517A);
-  static const softGold = Color(0xFFFFE49A);
-}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1057,113 +1035,113 @@ class LanguageVisual {
 
 const languageVisuals = <AppLanguage, LanguageVisual>{
   AppLanguage.english: LanguageVisual(
-    accent: Color(0xFF2C5AA0),
-    wash: Color(0xFFE7EEF9),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.auto_awesome_mosaic_rounded,
   ),
   AppLanguage.bangla: LanguageVisual(
-    accent: Color(0xFFB74B3C),
-    wash: Color(0xFFF9E9E5),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.diamond_outlined,
   ),
   AppLanguage.malay: LanguageVisual(
-    accent: Color(0xFFB98522),
-    wash: Color(0xFFFBF3DE),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.grid_4x4_rounded,
   ),
   AppLanguage.indonesian: LanguageVisual(
-    accent: Color(0xFF9C3C32),
-    wash: Color(0xFFF8E6E3),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.blur_on_rounded,
   ),
   AppLanguage.tamil: LanguageVisual(
-    accent: Color(0xFF8A4C99),
-    wash: Color(0xFFF3E8F6),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.filter_vintage_rounded,
   ),
   AppLanguage.urdu: LanguageVisual(
-    accent: Color(0xFF277A5D),
-    wash: Color(0xFFE3F2EB),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.change_history_rounded,
   ),
   AppLanguage.hindi: LanguageVisual(
-    accent: Color(0xFFD36C2C),
-    wash: Color(0xFFFAECE1),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.local_fire_department_outlined,
   ),
   AppLanguage.nepali: LanguageVisual(
-    accent: Color(0xFF365E9D),
-    wash: Color(0xFFE8EEF8),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.terrain_rounded,
   ),
   AppLanguage.burmese: LanguageVisual(
-    accent: Color(0xFFB78B25),
-    wash: Color(0xFFF8F1DF),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.hexagon_outlined,
   ),
   AppLanguage.thai: LanguageVisual(
-    accent: Color(0xFF9B5266),
-    wash: Color(0xFFF6E8EC),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.water_drop_outlined,
   ),
   AppLanguage.khmer: LanguageVisual(
-    accent: Color(0xFF9B5B2E),
-    wash: Color(0xFFF7EADF),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.account_tree_outlined,
   ),
   AppLanguage.filipino: LanguageVisual(
-    accent: Color(0xFF4074A6),
-    wash: Color(0xFFE6EFF8),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.wb_sunny_outlined,
   ),
   AppLanguage.chinese: LanguageVisual(
-    accent: Color(0xFFB4413E),
-    wash: Color(0xFFF8E7E5),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.circle_outlined,
   ),
   AppLanguage.vietnamese: LanguageVisual(
-    accent: Color(0xFFB55A2B),
-    wash: Color(0xFFF9ECE3),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.star_outline_rounded,
   ),
   AppLanguage.sinhala: LanguageVisual(
-    accent: Color(0xFF95583B),
-    wash: Color(0xFFF6EAE3),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.spa_outlined,
   ),
   AppLanguage.korean: LanguageVisual(
-    accent: Color(0xFF3A6EA5),
-    wash: Color(0xFFE7F0F9),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.waves_rounded,
   ),
   AppLanguage.japanese: LanguageVisual(
-    accent: Color(0xFFB23A48),
-    wash: Color(0xFFF9E7EA),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.local_florist_outlined,
   ),
   AppLanguage.german: LanguageVisual(
-    accent: Color(0xFF8A6E2F),
-    wash: Color(0xFFF7F0DD),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.architecture_rounded,
   ),
   AppLanguage.french: LanguageVisual(
-    accent: Color(0xFF4966A8),
-    wash: Color(0xFFE9EEFA),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.auto_awesome_rounded,
   ),
   AppLanguage.spanish: LanguageVisual(
-    accent: Color(0xFFB75A2B),
-    wash: Color(0xFFF9ECE2),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.wb_sunny_outlined,
   ),
   AppLanguage.arabic: LanguageVisual(
-    accent: Color(0xFF2C806A),
-    wash: Color(0xFFE5F3EE),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.mosque_outlined,
   ),
   AppLanguage.russian: LanguageVisual(
-    accent: Color(0xFF4D659C),
-    wash: Color(0xFFE8EDF8),
+    accent: AppPalette.evergreen,
+    wash: AppPalette.mist,
     motif: Icons.ac_unit_rounded,
   ),
 };
@@ -1233,23 +1211,37 @@ class ForeignWorkerMalaysiaApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<CountryOption?>(
-      valueListenable: activeWorkerCountry,
-      builder: (context, country, _) => ValueListenableBuilder<ThemeMode>(
-        valueListenable: appThemeMode,
-        builder: (context, mode, _) => MaterialApp(
-          title: _appTitle,
-          debugShowCheckedModeBanner: false,
-          themeMode: mode,
-          theme: _buildAppTheme(Brightness.light, country: country),
-          darkTheme: _buildAppTheme(Brightness.dark, country: country),
-          builder: (context, child) => CivicAppBackdrop(
-            child: DefaultTextStyle.merge(
-              style: const TextStyle(fontFamilyFallback: ['NotoSansBengali']),
-              child: child ?? const SizedBox.shrink(),
+    return ValueListenableBuilder<AppLanguage?>(
+      valueListenable: activeWorkerLanguage,
+      builder: (context, language, _) => ValueListenableBuilder<CountryOption?>(
+        valueListenable: activeWorkerCountry,
+        builder: (context, country, _) => ValueListenableBuilder<ThemeMode>(
+          valueListenable: appThemeMode,
+          builder: (context, mode, _) => MaterialApp(
+            title: _appTitle,
+            debugShowCheckedModeBanner: false,
+            themeMode: mode,
+            theme: _buildAppTheme(
+              Brightness.light,
+              country: country,
+              language: language,
             ),
+            darkTheme: _buildAppTheme(
+              Brightness.dark,
+              country: country,
+              language: language,
+            ),
+            builder: (context, child) => CivicAppBackdrop(
+              child: DefaultTextStyle.merge(
+                style: TextStyle(
+                  fontFamilyFallback:
+                      FimTypography.fallbackFamiliesForLanguage(language?.name),
+                ),
+                child: child ?? const SizedBox.shrink(),
+              ),
+            ),
+            home: const _ExitConfirmationRoot(child: WorkerLaunchPage()),
           ),
-          home: const _ExitConfirmationRoot(child: WorkerLaunchPage()),
         ),
       ),
     );
@@ -1555,51 +1547,63 @@ String _inviteMessageFor(AppLanguage? language) {
   return 'Try FIM - Foreigner in Malaysia. Official services, learning, useful tools and help for foreigners in Malaysia in one app.\n\nDownload: https://play.google.com/store/apps/details?id=com.expatstatuschecker.expat_status_checker';
 }
 
-Color _countryAccent(CountryOption? country) => switch (
-  country?.code.toUpperCase()
-) {
-  'BD' => const Color(0xFF167A4A),
-  'IN' => const Color(0xFFB65D18),
-  'ID' => const Color(0xFFB52A31),
-  'NP' => const Color(0xFF8D2435),
-  'PK' => const Color(0xFF176B4D),
-  'CN' => const Color(0xFFB3262D),
-  'JP' => const Color(0xFFB2263A),
-  'KR' => const Color(0xFF315A9A),
-  'TH' => const Color(0xFF31558D),
-  'PH' => const Color(0xFF1E5D9B),
-  'MY' || null => AppPalette.flagNavy,
-  _ => const Color(0xFF405A80),
-};
+Color _countryAccent(CountryOption? country) => AppPalette.evergreen;
 
-Color _countrySecondary(CountryOption? country) => switch (
-  country?.code.toUpperCase()
-) {
-  'BD' => AppPalette.flagRed,
-  'IN' => const Color(0xFF2E7D52),
-  'MY' || null => AppPalette.flagRed,
-  _ => const Color(0xFFD28B2D),
-};
+Color _countrySecondary(CountryOption? country) => AppPalette.gold;
 
-ThemeData _buildAppTheme(Brightness brightness, {CountryOption? country}) {
+ThemeData _buildAppTheme(
+  Brightness brightness, {
+  CountryOption? country,
+  AppLanguage? language,
+}) {
   final isDark = brightness == Brightness.dark;
-  final accent = _countryAccent(country);
-  final scheme = ColorScheme(
+  final background = isDark
+      ? AppPalette.midnight
+      : AppPalette.paper;
+  final surface = isDark
+      ? const Color(0xFF12232E)
+      : AppPalette.surface;
+  final elevatedSurface = isDark
+      ? const Color(0xFF192F3B)
+      : Colors.white;
+  final primary = isDark
+      ? const Color(0xFF24A394)
+      : AppPalette.evergreen;
+
+  final scheme = ColorScheme.fromSeed(
+    seedColor: AppPalette.evergreen,
     brightness: brightness,
-    primary: accent,
-    onPrimary: AppPalette.flagWhite,
-    secondary: _countrySecondary(country),
-    onSecondary: AppPalette.flagWhite,
-    error: AppPalette.flagRed,
-    onError: AppPalette.flagWhite,
-    surface: isDark ? const Color(0xFF0B1242) : AppPalette.surface,
-    onSurface: isDark ? const Color(0xFFF8F9FF) : AppPalette.ink,
+  ).copyWith(
+    primary: primary,
+    onPrimary: Colors.white,
+    secondary: AppPalette.gold,
+    onSecondary: AppPalette.ink,
+    error: AppPalette.error,
+    onError: Colors.white,
+    surface: surface,
+    onSurface: isDark ? const Color(0xFFEAF0F2) : AppPalette.ink,
+    outline: isDark ? const Color(0xFF29404A) : AppPalette.outline,
+    surfaceContainerHighest: elevatedSurface,
   );
-  return ThemeData(
+
+  final base = ThemeData(
     useMaterial3: true,
-    fontFamily: 'Roboto',
-    fontFamilyFallback: const ['NotoSansBengali'],
+    brightness: brightness,
     colorScheme: scheme,
+  );
+  final fontFamily = FimTypography.fontFamilyForLanguage(language?.name);
+  final textTheme = FimTypography.buildTextTheme(base.textTheme, language?.name);
+
+  return base.copyWith(
+    fontFamily: fontFamily,
+    fontFamilyFallback:
+        FimTypography.fallbackFamiliesForLanguage(language?.name),
+    textTheme: textTheme,
+    primaryTextTheme: FimTypography.buildTextTheme(
+      base.primaryTextTheme,
+      language?.name,
+    ),
+    scaffoldBackgroundColor: background,
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: <TargetPlatform, PageTransitionsBuilder>{
         TargetPlatform.android: _CivicPageTransitionsBuilder(),
@@ -1610,76 +1614,110 @@ ThemeData _buildAppTheme(Brightness brightness, {CountryOption? country}) {
         TargetPlatform.fuchsia: _CivicPageTransitionsBuilder(),
       },
     ),
-    scaffoldBackgroundColor: Colors.transparent,
     appBarTheme: AppBarTheme(
       backgroundColor: Colors.transparent,
       foregroundColor: scheme.onSurface,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
-      titleTextStyle: TextStyle(
+      titleTextStyle: textTheme.titleLarge?.copyWith(
         color: scheme.onSurface,
-        fontSize: 18,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.35,
+        fontWeight: FontWeight.w700,
       ),
     ),
     dividerTheme: DividerThemeData(
-      color: isDark ? const Color(0xFF29356E) : AppPalette.outline,
+      color: scheme.outline,
+      thickness: 1,
+      space: 1,
     ),
     cardTheme: CardThemeData(
-      color: scheme.surface,
+      color: surface,
       surfaceTintColor: Colors.transparent,
-      elevation: 1,
-      shadowColor: Colors.black.withValues(alpha: isDark ? 0.28 : 0.10),
+      elevation: 0,
+      shadowColor: Colors.black.withValues(alpha: isDark ? 0.22 : 0.045),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(
-          color: isDark ? const Color(0xFF29356E) : AppPalette.outline,
-        ),
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: scheme.outline),
       ),
+      margin: EdgeInsets.zero,
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
-        minimumSize: const Size.fromHeight(56),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(19)),
-        textStyle: const TextStyle(
-          fontWeight: FontWeight.w900,
-          letterSpacing: 0.1,
+        minimumSize: const Size.fromHeight(52),
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(15),
         ),
+        textStyle: textTheme.labelLarge,
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: scheme.primary,
+        minimumSize: const Size.fromHeight(50),
+        side: BorderSide(color: scheme.outline),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(15),
+        ),
+        textStyle: textTheme.labelLarge,
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: elevatedSurface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.outline),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.outline),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.primary, width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.error),
       ),
     ),
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: scheme.surface,
+      backgroundColor: surface,
       surfaceTintColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: isDark
-          ? const Color(0xFF050A34)
-          : const Color(0xFFFEFEFC),
+      backgroundColor: isDark ? const Color(0xFF101F28) : Colors.white,
       surfaceTintColor: Colors.transparent,
       indicatorColor: isDark
-          ? const Color(0xFF29356E)
-          : const Color(0xFFE7EBFF),
+          ? const Color(0xFF24463F)
+          : const Color(0xFFDDEEEA),
+      elevation: 0,
       labelTextStyle: WidgetStatePropertyAll(
-        TextStyle(
+        textTheme.labelSmall?.copyWith(
           color: scheme.onSurface,
-          fontSize: 10,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w600,
         ),
       ),
       iconTheme: WidgetStateProperty.resolveWith(
         (states) => IconThemeData(
           color: states.contains(WidgetState.selected)
               ? scheme.primary
-              : (isDark ? const Color(0xFFC8D0F5) : AppPalette.muted),
+              : scheme.onSurface.withValues(alpha: 0.65),
         ),
       ),
+    ),
+    chipTheme: base.chipTheme.copyWith(
+      backgroundColor: elevatedSurface,
+      side: BorderSide(color: scheme.outline),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      labelStyle: textTheme.labelMedium,
     ),
   );
 }
